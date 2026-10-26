@@ -669,6 +669,76 @@ function applyChosenReplacement(itinerary, dayNumber, targetSpotName, replacemen
     };
 }
 
+// Applies a traveler's drag-and-drop reorder/move from the Itinerary page
+// (APIs/trip.js's POST /trip/refine, EDITING stage's `directMove` payload)
+// — see CLAUDE.md, "Drag-and-drop reordering of spot cards". Pure array
+// surgery, no sourcing/ranking involved: the UI already resolved the exact
+// source day, spot, destination day, and insertion index, the same
+// precision applyChosenReplacement's directSwap already relies on instead
+// of a fuzzy chat hint. In-day reorder (sourceDayNumber === destDayNumber)
+// only needs buildRoute() recomputed once; a cross-day move touches both
+// the origin and destination day's Spots array and needs both recomputed —
+// same per-day-only recompute spliceSpotReplacement already does for a
+// swap, just applied to one or two days here instead of always one.
+// Deliberately does NOT block a destination day's time budget
+// (splitIntoDays's activeBudgetMinutes) from being blown — the traveler
+// asked for this specific placement, an explicit override rather than an
+// algorithmic suggestion (see the now-resolved CLAUDE.md backlog item for
+// this call).
+function moveSpot(itinerary, sourceDayNumber, spotName, destDayNumber, destIndex, lang) {
+    const days = itinerary.days || [];
+    const sourceDayIndex = days.findIndex((d) => d.DayNumber === sourceDayNumber);
+    if (sourceDayIndex === -1) {
+        return { ok: false, reply: t(lang, 'swapDayNotFound', sourceDayNumber, days.length) };
+    }
+    const destDayIndex = days.findIndex((d) => d.DayNumber === destDayNumber);
+    if (destDayIndex === -1) {
+        return { ok: false, reply: t(lang, 'swapDayNotFound', destDayNumber, days.length) };
+    }
+
+    const sourceDay = days[sourceDayIndex];
+    const spotIndex = sourceDay.Spots.findIndex((s) => s.Name === spotName);
+    if (spotIndex === -1) {
+        return { ok: false, reply: t(lang, 'swapSpotNotFound', sourceDayNumber) };
+    }
+    const movedSpot = sourceDay.Spots[spotIndex];
+
+    const newDays = days.slice();
+
+    if (sourceDayIndex === destDayIndex) {
+        const newSpots = sourceDay.Spots.slice();
+        newSpots.splice(spotIndex, 1);
+        const insertAt = Math.max(0, Math.min(destIndex, newSpots.length));
+        newSpots.splice(insertAt, 0, movedSpot);
+        newDays[sourceDayIndex] = Object.assign({}, sourceDay, {
+            Spots: newSpots,
+            Route: buildRoute(newSpots, sourceDayIndex, days.length, itinerary.accommodation, itinerary.arrivalPoint, itinerary.departurePoint)
+        });
+    } else {
+        const newSourceSpots = sourceDay.Spots.slice();
+        newSourceSpots.splice(spotIndex, 1);
+        newDays[sourceDayIndex] = Object.assign({}, sourceDay, {
+            Spots: newSourceSpots,
+            Route: buildRoute(newSourceSpots, sourceDayIndex, days.length, itinerary.accommodation, itinerary.arrivalPoint, itinerary.departurePoint)
+        });
+
+        const destDay = days[destDayIndex];
+        const newDestSpots = destDay.Spots.slice();
+        const insertAt = Math.max(0, Math.min(destIndex, newDestSpots.length));
+        newDestSpots.splice(insertAt, 0, movedSpot);
+        newDays[destDayIndex] = Object.assign({}, destDay, {
+            Spots: newDestSpots,
+            Route: buildRoute(newDestSpots, destDayIndex, days.length, itinerary.accommodation, itinerary.arrivalPoint, itinerary.departurePoint)
+        });
+    }
+
+    return {
+        ok: true,
+        reply: t(lang, sourceDayNumber === destDayNumber ? 'reorderSuccess' : 'moveSuccess', movedSpot.Name, destDayNumber),
+        itinerary: Object.assign({}, itinerary, { days: newDays })
+    };
+}
+
 // Applies a traveler's post-generation accommodation pick (see
 // APIs/trip.js's REFINE_STAGES.PICK_ACCOMMODATION) and recomputes every
 // day's Route, since buildRoute() takes accommodation as a bookend
@@ -706,5 +776,6 @@ module.exports = {
     rankReplacementCandidates,
     attachPhotos,
     applyChosenReplacement,
+    moveSpot,
     REPLACEMENT_OVERFETCH_MIN_COUNT
 };

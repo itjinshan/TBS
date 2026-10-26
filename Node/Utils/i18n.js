@@ -114,7 +114,9 @@ const strings = {
         swapDayNotFound: (dayNumber, totalDays) => `I couldn't find day ${dayNumber} in this itinerary — this trip only has ${totalDays} day${totalDays === 1 ? '' : 's'}.`,
         swapSpotNotFound: (dayNumber) => `I couldn't tell which spot on day ${dayNumber} you meant — could you name it more specifically?`,
         swapNoReplacement: (targetSpotName) => `I couldn't find a good replacement for ${targetSpotName} right now — try a different category, or try again in a moment.`,
-        swapSuccess: (targetSpotName, replacementName, dayNumber) => `Swapped ${targetSpotName} for ${replacementName} on day ${dayNumber}.`
+        swapSuccess: (targetSpotName, replacementName, dayNumber) => `Swapped ${targetSpotName} for ${replacementName} on day ${dayNumber}.`,
+        reorderSuccess: (spotName, dayNumber) => `Reordered ${spotName} within day ${dayNumber}.`,
+        moveSuccess: (spotName, dayNumber) => `Moved ${spotName} to day ${dayNumber}.`
     },
 
     zh: {
@@ -215,7 +217,9 @@ const strings = {
         swapDayNotFound: (dayNumber, totalDays) => `没有找到第 ${dayNumber} 天——这次行程一共只有 ${totalDays} 天。`,
         swapSpotNotFound: (dayNumber) => `不太确定你说的是第 ${dayNumber} 天的哪个地点，能再具体描述一下吗？`,
         swapNoReplacement: (targetSpotName) => `暂时没能为“${targetSpotName}”找到合适的替换地点——可以换个类别试试，或稍后再试。`,
-        swapSuccess: (targetSpotName, replacementName, dayNumber) => `已将第 ${dayNumber} 天的“${targetSpotName}”替换为“${replacementName}”。`
+        swapSuccess: (targetSpotName, replacementName, dayNumber) => `已将第 ${dayNumber} 天的“${targetSpotName}”替换为“${replacementName}”。`,
+        reorderSuccess: (spotName, dayNumber) => `已调整“${spotName}”在第 ${dayNumber} 天的顺序。`,
+        moveSuccess: (spotName, dayNumber) => `已将“${spotName}”移动到第 ${dayNumber} 天。`
     }
 };
 

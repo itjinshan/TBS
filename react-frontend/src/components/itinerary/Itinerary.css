@@ -114,6 +114,44 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-height: 40px; /* keeps an empty day a visible/reachable drop target */
+  border-radius: 8px;
+}
+
+.spot-cards-drag-over {
+  outline: 2px dashed #4285f4;
+  outline-offset: 4px;
+}
+
+/* Drag-and-drop reordering/moving of spot cards — see CLAUDE.md, "Drag-and-
+   drop reordering of spot cards". .spot-card-block wraps the handle, the
+   existing .spot-card, and the similar-spots row as one draggable unit. */
+.spot-card-block {
+  position: relative;
+}
+
+.spot-drag-handle {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 2;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  color: #5f6368;
+  font-size: 14px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none; /* required by dnd-kit's PointerSensor for touch dragging */
+}
+
+.spot-drag-handle:active {
+  cursor: grabbing;
 }
 
 .spot-card {

@@ -7,9 +7,12 @@ import useAMap from '../../hooks/useAmap';
 import PropTypes from "prop-types";
 import { connect } from "react-redux";
 import withRouter from "../../utils/withRouter";
-import { sendRefinementMessage, fetchSimilarSpots, sendDirectSwap } from "../../actions/tripAction";
+import { sendRefinementMessage, fetchSimilarSpots, sendDirectSwap, sendDirectMove } from "../../actions/tripAction";
 import ItineraryChatPanel from './ItineraryChatPanel';
 import { dayColor } from './dayColors';
+import { DndContext, useDroppable, useSensor, useSensors, PointerSensor, closestCenter } from '@dnd-kit/core';
+import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 import './Itinerary.css';
 // fallback photos, keyed by the placeholder `Photo` value the backend
 // assigns when a real per-spot photo lookup (Services/spotPhotos.js) found
@@ -109,6 +112,72 @@ function SpotPhotoCarousel({ photos, alt }) {
 // predating this field simply won't have a Zh value.
 function localized(isZh, zhValue, enValue) {
   return (isZh && zhValue) || enValue;
+}
+
+// Drag-and-drop ids (see CLAUDE.md, "Drag-and-drop reordering of spot
+// cards") — a spot card's id encodes which day it's currently in, not just
+// its name, since the same dnd-kit id needs to stay stable across a
+// cross-day move (the card's key changes day without changing identity)
+// and the '::' separator can't collide with a real spot name. Day
+// containers get their own id so a day with zero spots (or a drop past the
+// last card) still has somewhere droppable to land on.
+function spotDragId(dayNumber, spotName) {
+  return `${dayNumber}::${spotName}`;
+}
+function dayContainerId(dayNumber) {
+  return `day-container-${dayNumber}`;
+}
+function parseSpotDragId(id) {
+  const [dayNumberStr, ...nameParts] = String(id).split('::');
+  return { dayNumber: Number(dayNumberStr), spotName: nameParts.join('::') };
+}
+
+// Wraps one spot-card-block as a sortable drag source — only the small
+// grip handle (not the whole card) carries the drag listeners, so the
+// photo carousel's arrow/click navigation and the similar-spots row's own
+// click handlers underneath keep working untouched (see CLAUDE.md: this
+// was a deliberate choice over whole-card dragging). `children` is the
+// existing spot-card-block content, rendered as-is around the handle.
+function SortableSpotCard({ id, children }) {
+  const { t } = useTranslation();
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1
+  };
+
+  return (
+    <div ref={setNodeRef} style={style} className="spot-card-block">
+      <button
+        type="button"
+        className="spot-drag-handle"
+        aria-label={t('itinerary.dragHandle')}
+        {...attributes}
+        {...listeners}
+      >
+        ⠿
+      </button>
+      {children}
+    </div>
+  );
+}
+
+// A day's spot-card list, droppable even when empty (dropping past the
+// last card, or into a day with no spots yet, both land here rather than
+// needing an existing card to drop onto) — see CLAUDE.md: wraps the
+// existing SortableContext of per-spot ids inside one outer droppable zone
+// per day.
+function DroppableDaySpots({ dayNumber, itemIds, children }) {
+  const { setNodeRef, isOver } = useDroppable({ id: dayContainerId(dayNumber) });
+  return (
+    <SortableContext id={dayContainerId(dayNumber)} items={itemIds} strategy={verticalListSortingStrategy}>
+      <div ref={setNodeRef} className={`spot-cards${isOver ? ' spot-cards-drag-over' : ''}`}>
+        {children}
+      </div>
+    </SortableContext>
+  );
 }
 
 // Spot-only fallback for a day with no Route at all — e.g.
@@ -274,6 +343,60 @@ const Itinerary = ({ auth }) => {
     if (!selectedCandidate) return;
     dispatch(sendDirectSwap(selectedCandidate.dayNumber, selectedCandidate.originalSpot.Name, selectedCandidate.candidate))
       .then(() => setSelectedCandidate(null));
+  };
+
+  // A small activation distance (rather than firing on the first pixel of
+  // movement) keeps a plain click on the drag handle from being swallowed
+  // as a zero-distance drag — not that the handle has a click action today,
+  // but matches the standard dnd-kit sensor setup regardless.
+  const dragSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+
+  // See CLAUDE.md, "Drag-and-drop reordering of spot cards" — resolves the
+  // drop target to a destination day + insertion index, then sends it the
+  // same way handleSwap sends a carousel pick: a direct, position-precise
+  // mutation, no chat/NLU involved. `over` can be either another spot card
+  // (insert relative to it) or a day's own container id (append to the end
+  // of that day, including an empty one) — see DroppableDaySpots/
+  // SortableSpotCard above for where both ids come from.
+  const handleDragEnd = (event) => {
+    const { active, over } = event;
+    if (!over) return;
+
+    const { dayNumber: sourceDayNumber, spotName } = parseSpotDragId(active.id);
+    const sourceDay = itinerary.days.find((d) => d.DayNumber === sourceDayNumber);
+    if (!sourceDay) return;
+
+    const overIsContainer = String(over.id).startsWith('day-container-');
+    const destDayNumber = overIsContainer
+      ? Number(String(over.id).replace('day-container-', ''))
+      : parseSpotDragId(over.id).dayNumber;
+    const destDay = itinerary.days.find((d) => d.DayNumber === destDayNumber);
+    if (!destDay) return;
+
+    let destIndex;
+    if (sourceDayNumber === destDayNumber) {
+      // Same-list reorder: let arrayMove resolve the post-removal index the
+      // same way dnd-kit's own sortable animation already previewed it,
+      // rather than naively reusing the target's pre-removal index (which
+      // would land one short after removing the dragged item shifts
+      // everything after it up by one).
+      const ids = sourceDay.Spots.map((s) => spotDragId(sourceDayNumber, s.Name));
+      const fromIndex = ids.indexOf(active.id);
+      const toIndex = overIsContainer ? ids.length - 1 : ids.indexOf(over.id);
+      if (fromIndex === -1 || toIndex === -1 || fromIndex === toIndex) return;
+      destIndex = arrayMove(ids, fromIndex, toIndex).indexOf(active.id);
+    } else {
+      // Cross-day move: source and destination are different arrays, so no
+      // shift-after-removal correction is needed — insert at the target's
+      // current index, or at the end for a container-level (empty-day or
+      // past-the-last-card) drop.
+      destIndex = overIsContainer
+        ? destDay.Spots.length
+        : destDay.Spots.findIndex((s) => s.Name === parseSpotDragId(over.id).spotName);
+      if (destIndex === -1) destIndex = destDay.Spots.length;
+    }
+
+    dispatch(sendDirectMove(sourceDayNumber, spotName, destDayNumber, destIndex));
   };
 
   // Keeps the map's markers in sync with `itinerary` itself, not just the
@@ -630,67 +753,78 @@ const Itinerary = ({ auth }) => {
               </div>
             </div>
           )}
-          {itinerary.days.map((day) => (
-            <div key={day.DayNumber} className="day-block">
-              <h3>{t('itinerary.day', { number: day.DayNumber })}</h3>
-              <div className="spot-cards">
-                {/* index+1 here matches the map marker's visit-order badge
-                    (see updateMarkers()/daySpotsToMarkers() above) — buildRoute()
-                    (Node/Services/itineraryPlanner.js) pushes each day's spot
-                    Route stops in day.Spots array order, unchanged, so the
-                    two never drift apart. */}
-                {day.Spots.map((spot, index) => (
-                  <div key={spot.Name} className="spot-card-block">
-                    <div className="spot-card">
-                      <SpotPhotoCarousel photos={spotPhotoList(spot)} alt={localized(isZh, spot.NameZh, spot.Name)} />
-                      <div className="spot-info">
-                        <div className="spot-title-row">
-                          <span
-                            className="spot-order-badge"
-                            style={{ backgroundColor: dayColor(day.DayNumber) }}
-                            aria-hidden="true"
-                          >
-                            {index + 1}
-                          </span>
-                          <h4>{localized(isZh, spot.NameZh, spot.Name)}</h4>
-                        </div>
-                        <p className="spot-address">{localized(isZh, spot.StreetAddressZh, spot.StreetAddress)}</p>
-                        <div className="spot-meta">
-                          <span>{localized(isZh, spot.BestTimeToVisitInDay?.DescriptionZh, spot.BestTimeToVisitInDay?.Description)}</span>
-                          <span>{localized(isZh, spot.AverageTimeSpent?.DescriptionZh, spot.AverageTimeSpent?.Description)}</span>
-                          <span className="spot-rating">{spot.Rating}/100</span>
+          {/* Drag-and-drop reordering/moving of spot cards — see CLAUDE.md,
+              "Drag-and-drop reordering of spot cards". One DndContext spans
+              every day so a card can be dragged into a different day's
+              list, not just reordered within its own; each day is its own
+              droppable/SortableContext (DroppableDaySpots) so an empty day
+              still has somewhere to receive a drop. */}
+          <DndContext sensors={dragSensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+            {itinerary.days.map((day) => (
+              <div key={day.DayNumber} className="day-block">
+                <h3>{t('itinerary.day', { number: day.DayNumber })}</h3>
+                <DroppableDaySpots
+                  dayNumber={day.DayNumber}
+                  itemIds={day.Spots.map((spot) => spotDragId(day.DayNumber, spot.Name))}
+                >
+                  {/* index+1 here matches the map marker's visit-order badge
+                      (see updateMarkers()/daySpotsToMarkers() above) — buildRoute()
+                      (Node/Services/itineraryPlanner.js) pushes each day's spot
+                      Route stops in day.Spots array order, unchanged, so the
+                      two never drift apart. */}
+                  {day.Spots.map((spot, index) => (
+                    <SortableSpotCard key={spot.Name} id={spotDragId(day.DayNumber, spot.Name)}>
+                      <div className="spot-card">
+                        <SpotPhotoCarousel photos={spotPhotoList(spot)} alt={localized(isZh, spot.NameZh, spot.Name)} />
+                        <div className="spot-info">
+                          <div className="spot-title-row">
+                            <span
+                              className="spot-order-badge"
+                              style={{ backgroundColor: dayColor(day.DayNumber) }}
+                              aria-hidden="true"
+                            >
+                              {index + 1}
+                            </span>
+                            <h4>{localized(isZh, spot.NameZh, spot.Name)}</h4>
+                          </div>
+                          <p className="spot-address">{localized(isZh, spot.StreetAddressZh, spot.StreetAddress)}</p>
+                          <div className="spot-meta">
+                            <span>{localized(isZh, spot.BestTimeToVisitInDay?.DescriptionZh, spot.BestTimeToVisitInDay?.Description)}</span>
+                            <span>{localized(isZh, spot.AverageTimeSpent?.DescriptionZh, spot.AverageTimeSpent?.Description)}</span>
+                            <span className="spot-rating">{spot.Rating}/100</span>
+                          </div>
                         </div>
                       </div>
-                    </div>
-                    {/* Always-visible "similar attractions" row — see
-                        CLAUDE.md, "Per-spot similar attractions carousel
-                        with expand-to-swap". Candidates come from
-                        similarSpotsBySpot (POST /trip/similar-spots, fired
-                        once per itinerary-spot-composition change above),
-                        keyed by spot.Name the same way the backend response
-                        is keyed. Clicking a card opens its detail in the
-                        map-side panel rather than inline here — see
-                        "Right Panel" below — instead of growing the list. */}
-                    {(similarSpotsBySpot[spot.Name] || []).length > 0 && (
-                      <div className="similar-spots-row">
-                        {similarSpotsBySpot[spot.Name].map((candidate) => (
-                          <button
-                            type="button"
-                            key={candidate.Name}
-                            className="similar-spot-card"
-                            onClick={() => setSelectedCandidate({ candidate, originalSpot: spot, dayNumber: day.DayNumber })}
-                          >
-                            <img src={resolveSpotPhoto((candidate.Photos && candidate.Photos[0]) || null)} alt={candidate.Name} />
-                            <span className="similar-spot-name">{localized(isZh, candidate.NameZh, candidate.Name)}</span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                ))}
+                      {/* Always-visible "similar attractions" row — see
+                          CLAUDE.md, "Per-spot similar attractions carousel
+                          with expand-to-swap". Candidates come from
+                          similarSpotsBySpot (POST /trip/similar-spots, fired
+                          once per itinerary-spot-composition change above),
+                          keyed by spot.Name the same way the backend response
+                          is keyed. Clicking a card opens its detail in the
+                          map-side panel rather than inline here — see
+                          "Right Panel" below — instead of growing the list. */}
+                      {(similarSpotsBySpot[spot.Name] || []).length > 0 && (
+                        <div className="similar-spots-row">
+                          {similarSpotsBySpot[spot.Name].map((candidate) => (
+                            <button
+                              type="button"
+                              key={candidate.Name}
+                              className="similar-spot-card"
+                              onClick={() => setSelectedCandidate({ candidate, originalSpot: spot, dayNumber: day.DayNumber })}
+                            >
+                              <img src={resolveSpotPhoto((candidate.Photos && candidate.Photos[0]) || null)} alt={candidate.Name} />
+                              <span className="similar-spot-name">{localized(isZh, candidate.NameZh, candidate.Name)}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </SortableSpotCard>
+                  ))}
+                </DroppableDaySpots>
               </div>
-            </div>
-          ))}
+            ))}
+          </DndContext>
           {itinerary.departurePoint?.Name && (
             <div className="waypoint-card">
               <span className="waypoint-icon" aria-hidden="true">🛫</span>
