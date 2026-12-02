@@ -427,8 +427,39 @@
   width: 10px;
 }
 
-#amap-container {
+#trip-map-container {
   width: 100%;
   height: 100%;
   position: relative; /* For absolute positioning of controls */
+}
+/* Shown over the map container while the map SDK loads. */
+.map-loading {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #5f6368;
+  pointer-events: none;
+}
+
+/* Replaces the map when none can be shown for this destination in the
+   visitor's region (see maps/pickMapProvider.js). */
+.map-unavailable {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2rem;
+  text-align: center;
+  color: #5f6368;
+  background: #f8f9fa;
+}
+
+.map-unavailable-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: #202124;
+  margin-bottom: 0.5rem;
 }

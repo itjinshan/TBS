@@ -1,15 +1,13 @@
-import { useEffect, useState } from 'react';
-
-// One shared load of the Amap JS SDK for the whole app. Every map component
-// (Itinerary.js, AccommodationMap.js) calls useAMap(), and React's StrictMode
-// mounts each one twice in development. Loading per hook instance meant a
-// remount could delete the load callback before the script finished ("Can not
-// find callback") and then inject the SDK a second time ("WebGLRender is not
-// a constructor"). Caching the promise here means the script is injected once
-// and its callback is never removed.
+// One shared load of the Amap JS SDK for the whole app. Map components load
+// it through maps/useMapView.js, and React's StrictMode mounts each one twice
+// in development. Loading per component instance meant a remount could delete
+// the load callback before the script finished ("Can not find callback") and
+// then inject the SDK a second time ("WebGLRender is not a constructor").
+// Caching the promise here means the script is injected once and its callback
+// is never removed. maps/loadGoogleMaps.js does the same for Google Maps.
 let amapPromise = null;
 
-function loadAMap() {
+export function loadAMap() {
   if (window.AMap) return Promise.resolve(window.AMap);
   if (amapPromise) return amapPromise;
 
@@ -59,26 +57,3 @@ function loadAMap() {
 
   return amapPromise;
 }
-
-const useAMap = () => {
-  const [AMap, setAMap] = useState(window.AMap || null);
-  const [loaded, setLoaded] = useState(!!window.AMap);
-
-  useEffect(() => {
-    let cancelled = false;
-    loadAMap()
-      .then((amap) => {
-        if (cancelled) return;
-        setAMap(amap);
-        setLoaded(true);
-      })
-      .catch((err) => console.error(err.message));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  return { AMap, loaded };
-};
-
-export default useAMap;
