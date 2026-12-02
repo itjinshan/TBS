@@ -410,13 +410,20 @@ const Itinerary = ({ auth }) => {
       destIndex = arrayMove(ids, fromIndex, toIndex).indexOf(active.id);
     } else {
       // Cross-day move: source and destination are different arrays, so no
-      // shift-after-removal correction is needed — insert at the target's
-      // current index, or at the end for a container-level (empty-day or
-      // past-the-last-card) drop.
+      // shift-after-removal correction is needed — insert before the target
+      // card, or after it when the pointer is on its lower half (otherwise a
+      // day's last card could never be appended after, since its list has no
+      // free space below it), or at the end for a container-level (empty-day)
+      // drop.
       destIndex = overIsContainer
         ? destDay.Spots.length
         : destDay.Spots.findIndex((s) => s.Name === parseSpotDragId(over.id).spotName);
-      if (destIndex === -1) destIndex = destDay.Spots.length;
+      if (destIndex === -1) {
+        destIndex = destDay.Spots.length;
+      } else if (!overIsContainer && event.activatorEvent && over.rect) {
+        const pointerY = event.activatorEvent.clientY + event.delta.y;
+        if (pointerY > over.rect.top + over.rect.height / 2) destIndex += 1;
+      }
     }
 
     dispatch(sendDirectMove(sourceDayNumber, spotName, destDayNumber, destIndex));
