@@ -7,7 +7,7 @@ TBS is a MERN-stack travel-planning application. Users chat through a trip-intak
 - **User accounts** — registration (gated on email verification), login, password reset, and JWT-based session auth with silent access-token refresh. Login is protected against brute-forcing by both IP-based rate limiting and a per-account lockout after repeated failed attempts. See ["How Auth Works"](#how-auth-works) below.
 - **Trip intake** — a conversational flow that extracts trip details (destination, duration, travelers, budget) from user input using real LLM-based language understanding (via DS-Service).
 - **Itinerary generation** — sources real points of interest for the destination (via DS-Service) and arranges them into a geographically-clustered day-by-day itinerary. See ["How Itinerary Generation Works"](#how-itinerary-generation-works) below.
-- **Trip storage** — saved trips are persisted per user and retrievable by ID.
+- **Trip storage** — there's no save button. Every itinerary edit is saved automatically: for logged-in users it's written to their account about a second after the last change, so a burst of edits becomes one save. A logged-out visitor's trip is kept in the browser's localStorage, so it survives a reload, and it's moved into their account the first time they log in.
 
 ## Architecture
 

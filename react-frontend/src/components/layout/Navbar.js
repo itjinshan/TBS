@@ -4,6 +4,7 @@ import { useSelector, useDispatch, connect } from "react-redux";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 import { logoutUser, getProfileInfo } from "../../actions/authAction";
+import { flushTripSave, resetTrip } from "../../actions/tripAction";
 import setAuthToken from "../../utils/setAuthToken";
 import LoginModal from '../auth/LoginModal';
 import LanguageSwitcher from './LanguageSwitcher';
@@ -49,10 +50,17 @@ const Navbar = () => {
   };
 
   const handleLogout = () => {
-    dispatch(logoutUser());
-    setAuthToken(false);
     setShowDropdown(false);
     setShowLoginModal(false);
+    // Write any edit still waiting out autosave's debounce before the token
+    // it needs is cleared.
+    dispatch(flushTripSave()).finally(() => {
+      dispatch(logoutUser());
+      setAuthToken(false);
+      // Don't leave the account's trip on screen after logout, or a later
+      // visitor edit would copy it into the guest trip (utils/guestTrip.js).
+      dispatch(resetTrip());
+    });
   };
 
   const toggleDropdown = () => {
