@@ -67,7 +67,7 @@ A throwaway QA account exists in the dev MongoDB for testing authenticated UI fl
 
 Actual defects — existing behavior is wrong, not just missing. Prioritized ahead of the feature backlog below.
 
-No open Bugs currently.
+- **Rotate the Amap JS API key that was hardcoded in `react-frontend/public/index.html`.** It was committed in `c8b7690` (2025-05-05) and stays in git history even though the tag is now gone; `src/hooks/useAmap.js` was already loading the key from `REACT_APP_AMAP_KEY`, so the tag was redundant. It also loaded the SDK before `window._AMapSecurityConfig` was set. Rotate it in the Amap console before either repo goes public. When creating the replacement, enable the domain allow-list for the production domain, and update `REACT_APP_AMAP_KEY`/`REACT_APP_AMAP_SECURITY_JS_CODE` in `react-frontend/.env.local`. The user is doing the rotation and is deferring it for now.
 
 ### Backlog
 
