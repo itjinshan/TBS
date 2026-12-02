@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import useAMap from '../../hooks/useAmap';
+import { createAmapView } from '../../maps/amapView';
 import './AccommodationMap.css';
 
 // Inline map for the lodging-flow accommodation confirm/suggest stages (see
@@ -7,29 +8,26 @@ import './AccommodationMap.css';
 // candidate/suggestion; tapping one picks it, same as typing its name in chat.
 const AccommodationMap = ({ locations, onSelect }) => {
   const { AMap, loaded } = useAMap();
-  const mapInstance = useRef(null);
+  const mapView = useRef(null); // see maps/amapView.js
   const markersRef = useRef([]);
 
   useEffect(() => {
     if (!loaded || !AMap) return;
 
-    mapInstance.current = new AMap.Map('accommodation-map-container', {
-      viewMode: '2D',
-      zoom: 13
-    });
+    mapView.current = createAmapView(AMap, 'accommodation-map-container', { zoom: 13 });
 
     return () => {
-      if (mapInstance.current) {
-        mapInstance.current.destroy();
-        mapInstance.current = null;
+      if (mapView.current) {
+        mapView.current.destroy();
+        mapView.current = null;
       }
     };
   }, [loaded, AMap]);
 
   useEffect(() => {
-    if (!mapInstance.current || !AMap) return;
+    if (!mapView.current) return;
 
-    markersRef.current.forEach((marker) => marker.setMap(null));
+    markersRef.current.forEach((marker) => marker.remove());
     markersRef.current = [];
 
     const validLocations = (locations || []).filter(
@@ -38,28 +36,20 @@ const AccommodationMap = ({ locations, onSelect }) => {
     if (!validLocations.length) return;
 
     validLocations.forEach((loc) => {
-      const position = [loc.Longitude, loc.Latitude];
-      const marker = new AMap.Marker({ position, title: loc.Name, map: mapInstance.current });
-
-      const infoWindow = new AMap.InfoWindow({
-        content: `<div style="padding: 5px;"><h4 style="margin: 0 0 5px 0;">${loc.Name}</h4><p style="margin: 0;">${loc.Address || ''}</p></div>`,
-        offset: new AMap.Pixel(0, -30)
-      });
-
-      marker.on('click', () => {
-        infoWindow.open(mapInstance.current, position);
-        onSelect(loc);
-      });
-
-      markersRef.current.push(marker);
+      markersRef.current.push(mapView.current.addMarker({
+        position: [loc.Longitude, loc.Latitude],
+        title: loc.Name,
+        popupHtml: `<div style="padding: 5px;"><h4 style="margin: 0 0 5px 0;">${loc.Name}</h4><p style="margin: 0;">${loc.Address || ''}</p></div>`,
+        onClick: () => onSelect(loc)
+      }));
     });
 
     if (validLocations.length === 1) {
-      mapInstance.current.setZoomAndCenter(15, [validLocations[0].Longitude, validLocations[0].Latitude]);
+      mapView.current.centerOn([validLocations[0].Longitude, validLocations[0].Latitude], 15);
     } else {
-      mapInstance.current.setFitView(markersRef.current);
+      mapView.current.fitTo(markersRef.current);
     }
-  }, [locations, AMap, onSelect]);
+  }, [locations, loaded, onSelect]);
 
   return (
     <div className="accommodation-map">
