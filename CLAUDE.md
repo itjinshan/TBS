@@ -49,6 +49,8 @@ Tech: React 19, Redux Toolkit + Redux Thunk, React Router v6, MUI + Emotion, axi
 
 **Structure:** standard Create React App layout — `src/actions`, `src/reducers`, `src/components`, `src/hooks`, `src/utils`, `src/store.js` (Redux store setup), `src/App.js`.
 
+**Maps:** components never call a map SDK directly. They draw through a small provider-agnostic view interface (`addMarker`/`addPolyline`/`fitTo`/`centerOn`/`destroy`, positions as `[lng, lat]`), documented at the top of `src/maps/amapView.js`, the Amap implementation. A Google Maps implementation for non-mainland users viewing overseas trips is planned behind the same interface.
+
 **Conventions:** the frontend never talks to DS-Service directly — it goes through the `Node/` backend (`/dsservice/*`, `/trip/*` routes), which in turn calls DS-Service. If you're adding a UI feature that needs DS-Service data, the new/changed logic belongs in `Node/APIs/dsservice.js` (or a new route module) first, following DS-Service's contract, then wired up to the frontend through the existing proxy.
 
 **Design for a future mobile app.** There's no mobile app in development right now, but one is planned, so keep that in mind on every UI decision here — even though today's target is web only. Concretely: avoid layout/interaction patterns that only make sense on a wide desktop viewport and would need a full rework for a native-sized screen (e.g. fixed pixel widths instead of relative/responsive sizing, hover-only interactions with no tap equivalent, multi-column layouts with no real mobile fallback). This isn't a mandate to build responsive/mobile-first *now* — it's a bias to apply when there's a reasonably low-cost choice between a web-only pattern and one that would translate more easily later.

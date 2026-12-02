@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
 import useAMap from '../../hooks/useAmap';
+import { createAmapView } from '../../maps/amapView';
 import PropTypes from "prop-types";
 import { connect } from "react-redux";
 import withRouter from "../../utils/withRouter";
@@ -307,11 +308,10 @@ const Itinerary = ({ auth }) => {
   const startRatio = useRef(50);
 
   // Map references
-  const mapInstance = useRef(null);
+  const mapView = useRef(null); // see maps/amapView.js
   const markersRef = useRef([]);
   const routesRef = useRef([]);
   const routeRequestIdRef = useRef(0);
-  const geolocationRef = useRef(null);
 
   const [markers, setMarkers] = useState(() => routeToMarkers(itinerary, isZh));
   const [chatOpen, setChatOpen] = useState(true);
@@ -450,85 +450,39 @@ const Itinerary = ({ auth }) => {
   useEffect(() => {
     if (!loaded || !AMap) return;
 
-    mapInstance.current = new AMap.Map('amap-container', {
-      viewMode: '2D',
-      zoom: 9, // Start with closer zoom for location
-    });
-
-    // Load required plugins
-    AMap.plugin([
-      'AMap.ControlBar',
-      'AMap.Scale',
-      'AMap.Geolocation',
-      'AMap.MapType' // For layer switching
-    ], () => {
-      // Geolocation is added as a control only — a "locate me" button the
-      // traveler can click, not auto-triggered on load. It used to fire
-      // automatically here and both center the map and drop a "you are
-      // here" marker at the browser's real-world location, which had
-      // nothing to do with the trip's destination (e.g. an automated
-      // session physically routed through mainland China would center a
-      // Ghent or Beijing itinerary on Kunming instead). The map is now
-      // centered/fit to the itinerary's own spot markers instead — see
-      // updateMarkers()'s setFitView() call.
-      geolocationRef.current = new AMap.Geolocation({
-        enableHighAccuracy: true,
-        timeout: 10000,
-        position: {
-          bottom: '10%',
-          right: '5%'
-        }
-      });
-      mapInstance.current.addControl(geolocationRef.current);
-
-      // Add ControlBar
-      mapInstance.current.addControl(new AMap.ControlBar({
-        showZoomBar: true,
-        showControlButton: true,
-        position: {
-          top: '3%',
-          right: '5%'
-        }
-      }));
-
-      // Add MapType control (replaces LayerSwitcher)
-      mapInstance.current.addControl(new AMap.MapType({
-        defaultType: 0,
-        showTraffic: false,
-        showRoad: true,
-        position: {
-          top: '15%',
-          right: '5%'
-        }
-      }));
-    });
+    // Start with closer zoom for location; updateMarkers() fits the view
+    // to the itinerary right after.
+    mapView.current = createAmapView(AMap, 'amap-container', { zoom: 9, controls: true });
 
     // Initial markers
     updateMarkers(markers);
 
     return () => {
-      if (mapInstance.current) {
-        mapInstance.current.destroy();
+      if (mapView.current) {
+        mapView.current.destroy();
+        mapView.current = null;
       }
     };
   }, [loaded, AMap]);
 
   // Update markers when data changes
   useEffect(() => {
-    if (mapInstance.current) {
+    if (mapView.current) {
       updateMarkers(markers);
     }
   }, [markers]);
 
   const updateMarkers = (newMarkers) => {
+    const view = mapView.current;
+
     // Clear existing markers
-    markersRef.current.forEach(marker => marker.setMap(null));
+    markersRef.current.forEach(marker => marker.remove());
     markersRef.current = [];
 
-    // Add new markers with InfoWindows
+    // Add new markers with info windows
     newMarkers.forEach(markerData => {
       // arrival/accommodation/departure get a custom emoji marker in place
-      // of AMap's default pin, so they read as visually distinct from
+      // of the map's default pin, so they read as visually distinct from
       // regular spot stops on the route — see WAYPOINT_ICONS above. A spot
       // stop instead gets a colored, numbered badge (per-day color, visit
       // order within that day) — see DAY_COLORS/dayColor() above.
@@ -537,20 +491,7 @@ const Itinerary = ({ auth }) => {
       const badgeContent = isDaySpot
         ? `<div style="width:26px;height:26px;border-radius:50%;background:${dayColor(markerData.dayNumber)};border:2px solid #ffffff;box-shadow:0 1px 3px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;color:#ffffff;font-size:12px;font-weight:700;font-family:system-ui,-apple-system,sans-serif;">${markerData.order}</div>`
         : null;
-      const marker = new AMap.Marker({
-        position: markerData.position,
-        title: markerData.title,
-        map: mapInstance.current,
-        ...(icon ? {
-          content: `<div style="font-size:22px;line-height:1;">${icon}</div>`,
-          offset: new AMap.Pixel(-11, -22)
-        } : badgeContent ? {
-          content: badgeContent,
-          offset: new AMap.Pixel(-13, -13)
-        } : {})
-      });
 
-      // Create InfoWindow
       const isAccommodationCandidate = markerData.type === 'accommodation-candidate';
       // Non-color-dependent identity for the badge above — spells out the
       // exact day/stop on click, since the badge's hue alone isn't a
@@ -558,8 +499,16 @@ const Itinerary = ({ auth }) => {
       const dayStopLabel = isDaySpot
         ? `<p style="margin:0 0 4px;font-size:12px;color:#666;">${t('itinerary.mapDayStop', { day: markerData.dayNumber, stop: markerData.order })}</p>`
         : '';
-      const infoWindow = new AMap.InfoWindow({
-        content: `
+
+      const marker = view.addMarker({
+        position: markerData.position,
+        title: markerData.title,
+        ...(icon
+          ? { html: `<div style="font-size:22px;line-height:1;">${icon}</div>`, anchor: 'bottom' }
+          : badgeContent
+          ? { html: badgeContent, anchor: 'center' }
+          : {}),
+        popupHtml: `
           <div style="padding: 5px;">
             <h3 style="margin: 0 0 5px 0;">${isAccommodationCandidate ? '🏨 ' : ''}${markerData.title}</h3>
             ${dayStopLabel}
@@ -567,18 +516,13 @@ const Itinerary = ({ auth }) => {
             ${isAccommodationCandidate ? '<p style="margin:4px 0 0;font-size:12px;color:#666;">Click marker to choose this hotel</p>' : ''}
           </div>
         `,
-        offset: new AMap.Pixel(0, -30)
-      });
-
-      // Add click event to show InfoWindow — an accommodation-candidate
-      // marker also picks it, same as typing its name in the refinement
-      // chat (see ItineraryChatPanel.js / AccommodationMap.js's onSelect
-      // for the intake-flow equivalent of this interaction).
-      marker.on('click', () => {
-        infoWindow.open(mapInstance.current, markerData.position);
-        if (isAccommodationCandidate) {
-          dispatch(sendRefinementMessage(markerData.raw.Name));
-        }
+        // An accommodation-candidate marker also picks it on click, same as
+        // typing its name in the refinement chat (see ItineraryChatPanel.js /
+        // AccommodationMap.js's onSelect for the intake-flow equivalent of
+        // this interaction).
+        onClick: isAccommodationCandidate
+          ? () => dispatch(sendRefinementMessage(markerData.raw.Name))
+          : undefined
       });
 
       markersRef.current.push(marker);
@@ -601,7 +545,7 @@ const Itinerary = ({ auth }) => {
     // now are (see DAY_COLORS above) — coloring the lines to match is a
     // reasonable future follow-up, not done here to keep this change
     // scoped to markers, which is what was asked for.
-    routesRef.current.forEach(line => line.setMap(null));
+    routesRef.current.forEach(line => line.remove());
     routesRef.current = [];
     // Guards against a slower-to-resolve fetch from a previous
     // updateMarkers() call landing after this one already cleared
@@ -616,81 +560,31 @@ const Itinerary = ({ auth }) => {
         .map(stop => [stop.Longitude, stop.Latitude]);
       for (let i = 0; i < points.length - 1; i++) {
         fetchRoutePath(points[i], points[i + 1], transportMode, itinerary.destination).then(path => {
-          if (!path || routeRequestIdRef.current !== requestId || !mapInstance.current) return;
+          if (!path || routeRequestIdRef.current !== requestId || !mapView.current) return;
           // A lighter, more saturated hot pink than the previous deep
-          // magenta — still nothing Amap's own road/park/water styling
-          // uses, but brighter/punchier at a glance — plus a thicker white
-          // "halo" outline (isOutline/outlineColor/borderWeight, the same
-          // cased-line technique Google/Apple Maps use for route lines) so
-          // it stays legible over any base-map color underneath it.
-          const polyline = new AMap.Polyline({
+          // magenta — still nothing the base map's own road/park/water
+          // styling uses, but brighter/punchier at a glance — plus a thicker
+          // white "halo" outline (the same cased-line technique Google/Apple
+          // Maps use for route lines) so it stays legible over any base-map
+          // color underneath it.
+          routesRef.current.push(mapView.current.addPolyline({
             path,
-            strokeColor: '#FF2D95',
-            strokeWeight: 6,
-            strokeStyle: 'solid',
-            isOutline: true,
+            color: '#FF2D95',
+            weight: 6,
             outlineColor: '#ffffff',
-            borderWeight: 3,
-            showDir: true,
-            map: mapInstance.current
-          });
-          routesRef.current.push(polyline);
+            showDirection: true
+          }));
         });
       }
     });
 
     // Fit the viewport to the itinerary's own markers rather than leaving
     // the map at its initial default center — see the note on the removed
-    // geolocation auto-center above. Routes aren't included here (they
-    // resolve asynchronously, after this runs), but every route runs
-    // between two markers already in this list, so fitting to markers
+    // geolocation auto-center in maps/amapView.js. Routes aren't included
+    // here (they resolve asynchronously, after this runs), but every route
+    // runs between two markers already in this list, so fitting to markers
     // alone keeps the whole route in view in practice.
-    if (markersRef.current.length) {
-      mapInstance.current.setFitView(markersRef.current);
-    }
-  };
-
-  // Add new random marker
-  const addRandomMarker = () => {
-    const cities = [
-      { name: "Guangzhou", position: [113.2644, 23.1291], desc: "Southern city" },
-      { name: "Shenzhen", position: [114.0579, 22.5431], desc: "Tech hub" },
-      { name: "Chengdu", position: [104.0665, 30.5728], desc: "Panda hometown" }
-    ];
-    const randomCity = cities[Math.floor(Math.random() * cities.length)];
-
-    setMarkers(prev => [
-      ...prev,
-      {
-        id: Date.now(),
-        position: randomCity.position,
-        title: randomCity.name,
-        content: randomCity.desc
-      }
-    ]);
-  };
-
-  // Get current location
-  const getCurrentLocation = () => {
-    if (geolocationRef.current) {
-      geolocationRef.current.getCurrentPosition((status, result) => {
-        if (status === 'complete') {
-          const position = [result.position.lng, result.position.lat];
-          setMarkers(prev => [
-            ...prev,
-            {
-              id: Date.now(),
-              position: position,
-              title: "Your Location",
-              content: "You are here!"
-            }
-          ]);
-          mapInstance.current.setCenter(position);
-        } else {
-          console.error('Geolocation error:', result);
-        }
-      });
-    }
+    view.fitTo(markersRef.current);
   };
 
   const handleMouseDown = (e) => {
