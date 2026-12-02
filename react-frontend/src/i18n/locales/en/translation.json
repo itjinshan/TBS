@@ -120,6 +120,10 @@
     },
     "day": "Day {{number}}",
     "loadingMap": "Loading map...",
+    "mapUnavailable": {
+      "title": "Map coming soon for this destination",
+      "body": "Maps for destinations outside mainland China aren't available in your region yet. Your day-by-day plan, spot details and photos are all on the left."
+    },
     "arrivingVia": "Arriving via",
     "departingFrom": "Departing from",
     "mapDayStop": "Day {{day}} · Stop {{stop}}",

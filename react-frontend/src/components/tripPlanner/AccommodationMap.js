@@ -1,42 +1,54 @@
-import React, { useEffect, useRef } from 'react';
-import useAMap from '../../hooks/useAmap';
-import { createAmapView } from '../../maps/amapView';
+import React, { useEffect, useMemo, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
+import useMapView from '../../maps/useMapView';
+import useUserRegion from '../../hooks/useUserRegion';
+import { pickMapProvider } from '../../maps/pickMapProvider';
+import { isChinaDestination } from '../../maps/destination';
+import { isGoogleMapsConfigured } from '../../maps/loadGoogleMaps';
 import './AccommodationMap.css';
+
+const MAP_CONTAINER_ID = 'accommodation-map-container';
 
 // Inline map for the lodging-flow accommodation confirm/suggest stages (see
 // CLAUDE.md, "Planned: Lodging Flow", item #6). Renders a marker per
 // candidate/suggestion; tapping one picks it, same as typing its name in chat.
+// Drawn with Amap or Google, or replaced by a notice, by the same rules as
+// the Itinerary map (see maps/pickMapProvider.js) — candidates carry only a
+// position, so that's what decides whether the destination is in China.
 const AccommodationMap = ({ locations, onSelect }) => {
-  const { AMap, loaded } = useAMap();
-  const mapView = useRef(null); // see maps/amapView.js
+  const { t } = useTranslation();
   const markersRef = useRef([]);
 
+  const validLocations = useMemo(
+    () => (locations || []).filter(
+      (loc) => typeof loc.Latitude === 'number' && typeof loc.Longitude === 'number'
+    ),
+    [locations]
+  );
+
+  const userRegion = useUserRegion();
+  const provider = pickMapProvider({
+    destinationInChina: isChinaDestination({ positions: validLocations.map((loc) => [loc.Longitude, loc.Latitude]) }),
+    userRegion,
+    googleConfigured: isGoogleMapsConfigured()
+  });
+  const mapView = useMapView(MAP_CONTAINER_ID, provider, { zoom: 13 });
+
+  // A new view starts empty; drop the previous view's marker handles.
   useEffect(() => {
-    if (!loaded || !AMap) return;
-
-    mapView.current = createAmapView(AMap, 'accommodation-map-container', { zoom: 13 });
-
-    return () => {
-      if (mapView.current) {
-        mapView.current.destroy();
-        mapView.current = null;
-      }
-    };
-  }, [loaded, AMap]);
+    markersRef.current = [];
+  }, [mapView]);
 
   useEffect(() => {
-    if (!mapView.current) return;
+    if (!mapView) return;
 
     markersRef.current.forEach((marker) => marker.remove());
     markersRef.current = [];
 
-    const validLocations = (locations || []).filter(
-      (loc) => typeof loc.Latitude === 'number' && typeof loc.Longitude === 'number'
-    );
     if (!validLocations.length) return;
 
     validLocations.forEach((loc) => {
-      markersRef.current.push(mapView.current.addMarker({
+      markersRef.current.push(mapView.addMarker({
         position: [loc.Longitude, loc.Latitude],
         title: loc.Name,
         popupHtml: `<div style="padding: 5px;"><h4 style="margin: 0 0 5px 0;">${loc.Name}</h4><p style="margin: 0;">${loc.Address || ''}</p></div>`,
@@ -45,19 +57,24 @@ const AccommodationMap = ({ locations, onSelect }) => {
     });
 
     if (validLocations.length === 1) {
-      mapView.current.centerOn([validLocations[0].Longitude, validLocations[0].Latitude], 15);
+      mapView.centerOn([validLocations[0].Longitude, validLocations[0].Latitude], 15);
     } else {
-      mapView.current.fitTo(markersRef.current);
+      mapView.fitTo(markersRef.current);
     }
-  }, [locations, loaded, onSelect]);
+  }, [mapView, validLocations, onSelect]);
+
+  if (provider === 'none') {
+    return (
+      <div className="accommodation-map">
+        <div className="accommodation-map-loading">{t('itinerary.mapUnavailable.title')}</div>
+      </div>
+    );
+  }
 
   return (
     <div className="accommodation-map">
-      {!loaded ? (
-        <div className="accommodation-map-loading">Loading map…</div>
-      ) : (
-        <div id="accommodation-map-container" style={{ width: '100%', height: '100%' }} />
-      )}
+      {provider && <div id={MAP_CONTAINER_ID} style={{ width: '100%', height: '100%' }} />}
+      {!mapView && <div className="accommodation-map-loading">Loading map…</div>}
     </div>
   );
 };
