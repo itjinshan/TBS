@@ -120,6 +120,10 @@
     },
     "day": "第 {{number}} 天",
     "loadingMap": "地图加载中…",
+    "mapUnavailable": {
+      "title": "该目的地的地图即将上线",
+      "body": "你所在地区暂不支持显示中国大陆以外目的地的地图。左侧是你的每日行程、景点详情和照片。"
+    },
     "arrivingVia": "抵达方式",
     "departingFrom": "出发地点",
     "mapDayStop": "第 {{day}} 天 · 第 {{stop}} 站",

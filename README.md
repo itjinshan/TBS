@@ -50,6 +50,9 @@ GD_MAP_JWT_SECRET=<maps API secret>
 DS_SERVICE_BASEURL=<base URL of the DS-Service instance to call>
 EMAIL=<nodemailer SendinBlue account email, for verification/welcome/password-reset emails>
 EMAILPASS=<nodemailer SendinBlue account password>
+# Optional:
+REGION_OVERRIDE=<cn | intl: force the visitor region for local testing, see "How Maps Work">
+TRUST_PROXY=<number of reverse-proxy hops in front of the API when deployed, usually 1>
 ```
 
 Run the server:
@@ -67,6 +70,15 @@ The API listens on `PORT` (default `6666`).
 cd react-frontend
 npm install
 npm start
+```
+
+Create a `.env.local` file in `react-frontend/`:
+
+```
+REACT_APP_AMAP_KEY=<Amap JS API key, for maps of destinations in mainland China>
+REACT_APP_AMAP_SECURITY_JS_CODE=<Amap security code paired with that key>
+REACT_APP_GOOGLE_MAPS_KEY=<optional: Google Maps JS API key, for overseas maps outside mainland China>
+REACT_APP_GOOGLE_MAPS_MAP_ID=<optional: Google map ID; defaults to DEMO_MAP_ID>
 ```
 
 The dev server proxies API requests to `http://localhost:6666` (the `Node/` backend above), so the backend should be running first.
@@ -150,3 +162,19 @@ If spot sourcing fails outright (DS-Service unreachable, or it returns zero spot
 - **Day-sizing is time-budget-, pace-, and transport-mode-aware, but the per-mode speed is a flat heuristic, not real routing.** `itineraryPlanner.js` allocates each day against an active time budget sized by the traveler's chosen pace (Relaxed/Standard/Packed) rather than a flat spot count — it accounts for each spot's own `AverageTimeSpent` and estimates travel time between spots via `haversineDistance` converted through an assumed average speed for the traveler's chosen transport mode (walking/public transit/taxi/driving), so a day of quick, close-together spots naturally fits more than a day with a big museum or long transfers. What it doesn't do yet: use real routing/traffic data — the per-mode speed is a flat heuristic (e.g. public transit assumed ~20 km/h accounting for waits/transfers), not an actual distance-matrix API call, so estimated travel times are approximate.
 - **Each day's `Route` (arrival/departure/accommodation waypoints) is computed but not yet drawn on the Itinerary *map*.** The arrival/departure points themselves are visible — they show as standalone cards bookending the spot list (above Day 1, below the last day) — but the map (`components/itinerary/Itinerary.js`) still only plots `Spots`, not the fuller `Route` described above. The route line and distinct arrival/departure/accommodation icons *on the map* are a follow-up piece, tracked in `CLAUDE.md`'s Pending Tasks (which also tracks a route-shape fix: accommodation currently still brackets every day including the first/last, where it should really only anchor the days in between).
 - **Spots can occasionally get filed under a neighboring city.** DS-Service resolves each spot's city from the LLM's own response, which is sometimes more geographically precise than the requested destination (e.g. Lisbon's Cristo Rei landmark is technically across the river in Almada) — this doesn't affect what the traveler sees, but can make DS-Service's duplicate-avoidance slightly less effective than it looks. See DS-Service's `CLAUDE.md` for detail.
+
+## How Maps Work
+
+Which map a traveler sees depends on two things: where the trip goes, and where the traveler is browsing from.
+
+| | Trip to mainland China | Trip overseas |
+|---|---|---|
+| **Visitor in mainland China** | Amap | No map: a "map coming soon" notice, with the full day-by-day spot list |
+| **Visitor anywhere else** (including Hong Kong, Macau, Taiwan) | Amap | Google Maps |
+
+- **Where the trip goes:** `react-frontend/src/maps/destination.js` reads the `Country` each spot was sourced with. It falls back to a coarse outline of mainland China for older trips and for accommodation candidates, which carry only coordinates.
+- **Where the visitor is:** the frontend calls `GET /region` once per page load. `Node/Utils/region.js` looks the IP up in a bundled, offline GeoLite2 country database (`geoip-country`), so no third-party request is made and nothing is paid. An IP it can't place counts as mainland China, so the default is always the licensed map.
+- **Why mainland visitors never get Google Maps:** Google is unreachable there. Maps published in mainland China must also carry an official approval number (审图号), which Amap's do. Amap's licensed overseas layer is a paid enterprise product, so for now mainland visitors planning an overseas trip get the spot list without a map.
+- **One drawing interface:** `Itinerary.js` and `AccommodationMap.js` draw through a provider-agnostic view (`src/maps/amapView.js`, `src/maps/googleView.js`), picked by `src/maps/pickMapProvider.js`. Overseas routes on the Google map are dashed straight lines showing the visiting order. Real street routing (`POST /trip/route`) is Amap-only and covers China.
+
+This product includes GeoLite2 data created by MaxMind, available from https://www.maxmind.com.

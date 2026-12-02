@@ -3,8 +3,11 @@ import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import axios from 'axios';
-import useAMap from '../../hooks/useAmap';
-import { createAmapView } from '../../maps/amapView';
+import useMapView from '../../maps/useMapView';
+import useUserRegion from '../../hooks/useUserRegion';
+import { pickMapProvider } from '../../maps/pickMapProvider';
+import { isChinaItinerary } from '../../maps/destination';
+import { isGoogleMapsConfigured } from '../../maps/loadGoogleMaps';
 import PropTypes from "prop-types";
 import { connect } from "react-redux";
 import withRouter from "../../utils/withRouter";
@@ -255,6 +258,8 @@ const WAYPOINT_ICONS = { arrival: '✈️', accommodation: '🏨', departure: '�
 // the backend's own day-arrangement math already does.
 const DEFAULT_TRANSPORT_MODE = 'public_transit';
 
+const MAP_CONTAINER_ID = 'trip-map-container';
+
 // Real navigation path for one leg (a pair of consecutive Route stops),
 // fetched from the backend rather than computed by an AMap JS routing
 // plugin client-side — the frontend's Amap key is JS-API-only (see
@@ -296,8 +301,20 @@ const Itinerary = ({ auth }) => {
   const dispatch = useDispatch();
   const { itinerary, refinementStage, accommodationCandidates, isSavingTrip, tripSaveError, similarSpotsBySpot, isRefining } = useSelector((state) => state.trip);
 
-  // AMap hook
-  const { AMap, loaded } = useAMap();
+  // Which map to draw (Amap, Google, or none) — see maps/pickMapProvider.js.
+  // mapView is null until that provider's SDK has loaded; mapViewRef lets
+  // async route lookups below check the view that's current when they land.
+  const userRegion = useUserRegion();
+  const mapProvider = pickMapProvider({
+    destinationInChina: isChinaItinerary(itinerary),
+    userRegion,
+    googleConfigured: isGoogleMapsConfigured()
+  });
+  // Start with closer zoom for location; updateMarkers() fits the view to
+  // the itinerary right after.
+  const mapView = useMapView(MAP_CONTAINER_ID, mapProvider, { zoom: 9, controls: true });
+  const mapViewRef = useRef(null);
+  mapViewRef.current = mapView;
 
   // Panel resizing state
   const [splitRatio, setSplitRatio] = useState(50);
@@ -308,7 +325,6 @@ const Itinerary = ({ auth }) => {
   const startRatio = useRef(50);
 
   // Map references
-  const mapView = useRef(null); // see maps/amapView.js
   const markersRef = useRef([]);
   const routesRef = useRef([]);
   const routeRequestIdRef = useRef(0);
@@ -446,34 +462,24 @@ const Itinerary = ({ auth }) => {
     ]);
   }, [itinerary, refinementStage, accommodationCandidates, isZh]);
 
-  // Initialize map when AMap is loaded
+  // A new view (first load, or a provider switch) starts empty, so drop the
+  // previous view's marker and route handles rather than removing them from
+  // a map that no longer exists.
   useEffect(() => {
-    if (!loaded || !AMap) return;
+    markersRef.current = [];
+    routesRef.current = [];
+  }, [mapView]);
 
-    // Start with closer zoom for location; updateMarkers() fits the view
-    // to the itinerary right after.
-    mapView.current = createAmapView(AMap, 'amap-container', { zoom: 9, controls: true });
-
-    // Initial markers
-    updateMarkers(markers);
-
-    return () => {
-      if (mapView.current) {
-        mapView.current.destroy();
-        mapView.current = null;
-      }
-    };
-  }, [loaded, AMap]);
-
-  // Update markers when data changes
+  // Draw markers and routes once the view is ready, and again whenever the
+  // marker data changes.
   useEffect(() => {
-    if (mapView.current) {
+    if (mapView) {
       updateMarkers(markers);
     }
-  }, [markers]);
+  }, [mapView, markers]);
 
   const updateMarkers = (newMarkers) => {
-    const view = mapView.current;
+    const view = mapViewRef.current;
 
     // Clear existing markers
     markersRef.current.forEach(marker => marker.remove());
@@ -559,15 +565,28 @@ const Itinerary = ({ auth }) => {
         .filter(stop => typeof stop.Latitude === 'number' && typeof stop.Longitude === 'number')
         .map(stop => [stop.Longitude, stop.Latitude]);
       for (let i = 0; i < points.length - 1; i++) {
+        // POST /trip/route is backed by Amap's routing, which only covers
+        // China. On the Google map (overseas trips) each leg is a dashed
+        // straight line instead: it shows the visiting order, not the
+        // streets travelled.
+        if (mapProvider === 'google') {
+          routesRef.current.push(view.addPolyline({
+            path: [points[i], points[i + 1]],
+            color: '#FF2D95',
+            weight: 4,
+            dashed: true
+          }));
+          continue;
+        }
         fetchRoutePath(points[i], points[i + 1], transportMode, itinerary.destination).then(path => {
-          if (!path || routeRequestIdRef.current !== requestId || !mapView.current) return;
+          if (!path || routeRequestIdRef.current !== requestId || !mapViewRef.current) return;
           // A lighter, more saturated hot pink than the previous deep
           // magenta — still nothing the base map's own road/park/water
           // styling uses, but brighter/punchier at a glance — plus a thicker
           // white "halo" outline (the same cased-line technique Google/Apple
           // Maps use for route lines) so it stays legible over any base-map
           // color underneath it.
-          routesRef.current.push(mapView.current.addPolyline({
+          routesRef.current.push(mapViewRef.current.addPolyline({
             path,
             color: '#FF2D95',
             weight: 6,
@@ -769,15 +788,22 @@ const Itinerary = ({ auth }) => {
         style={{ left: `${splitRatio}%` }}
       />
 
-      {/* Right Panel - AMap with Controls */}
+      {/* Right Panel - map (Amap or Google), or a notice when no map can be
+          shown for this destination in the visitor's region */}
       <div className="right-panel" style={{ width: `${100 - splitRatio}%` }}>
-        {!loaded ? (
-          <div className="map-loading">
-            {t('itinerary.loadingMap')}
+        {mapProvider === 'none' ? (
+          <div className="map-unavailable">
+            <p className="map-unavailable-title">{t('itinerary.mapUnavailable.title')}</p>
+            <p>{t('itinerary.mapUnavailable.body')}</p>
           </div>
         ) : (
           <>
-            <div id="amap-container" style={{ width: '100%', height: '100%' }} />
+            {mapProvider && <div id={MAP_CONTAINER_ID} style={{ width: '100%', height: '100%' }} />}
+            {!mapView && (
+              <div className="map-loading">
+                {t('itinerary.loadingMap')}
+              </div>
+            )}
           </>
         )}
         {/* Similar-attractions candidate detail — reuses the map panel's
