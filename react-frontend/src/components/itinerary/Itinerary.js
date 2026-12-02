@@ -10,7 +10,7 @@ import withRouter from "../../utils/withRouter";
 import { sendRefinementMessage, fetchSimilarSpots, sendDirectSwap, sendDirectMove } from "../../actions/tripAction";
 import ItineraryChatPanel from './ItineraryChatPanel';
 import { dayColor } from './dayColors';
-import { DndContext, useDroppable, useSensor, useSensors, PointerSensor, closestCenter } from '@dnd-kit/core';
+import { DndContext, useDroppable, useSensor, useSensors, PointerSensor, closestCenter, pointerWithin } from '@dnd-kit/core';
 import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import './Itinerary.css';
@@ -350,6 +350,29 @@ const Itinerary = ({ auth }) => {
   // as a zero-distance drag — not that the handle has a click action today,
   // but matches the standard dnd-kit sensor setup regardless.
   const dragSensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }));
+  // Resolve the drop target from the pointer itself, not the dragged card's
+  // center. The grip handle sits at the card's top-left, so the card's center
+  // trails about half a card below the pointer, and closestCenter alone would
+  // drop onto the bottom edge of a day's last card into the next day.
+  // - Pointer over a card: that card wins.
+  // - Pointer in a gap between a day's cards: pick the nearest card in that
+  //   same day, so a gap drop doesn't jump to the end of the list.
+  // - Pointer below a day's last card, or in an empty day: the day's
+  //   container, which handleDragEnd treats as "append to the end".
+  // - Pointer outside every day: plain closestCenter.
+  const dragCollisionDetection = (args) => {
+    const pointerHits = pointerWithin(args);
+    const cardHits = pointerHits.filter((hit) => !String(hit.id).startsWith('day-container-'));
+    if (cardHits.length) return cardHits;
+    if (pointerHits.length) {
+      const dayPrefix = `${String(pointerHits[0].id).replace('day-container-', '')}::`;
+      const sameDayCards = args.droppableContainers.filter((c) => String(c.id).startsWith(dayPrefix));
+      const lastCardBottom = Math.max(...sameDayCards.map((c) => args.droppableRects.get(c.id)?.bottom ?? -Infinity));
+      if (!sameDayCards.length || args.pointerCoordinates.y > lastCardBottom) return pointerHits;
+      return closestCenter({ ...args, droppableContainers: sameDayCards });
+    }
+    return closestCenter(args);
+  };
 
   // See CLAUDE.md, "Drag-and-drop reordering of spot cards" — resolves the
   // drop target to a destination day + insertion index, then sends it the
@@ -759,7 +782,7 @@ const Itinerary = ({ auth }) => {
               list, not just reordered within its own; each day is its own
               droppable/SortableContext (DroppableDaySpots) so an empty day
               still has somewhere to receive a drop. */}
-          <DndContext sensors={dragSensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <DndContext sensors={dragSensors} collisionDetection={dragCollisionDetection} onDragEnd={handleDragEnd}>
             {itinerary.days.map((day) => (
               <div key={day.DayNumber} className="day-block">
                 <h3>{t('itinerary.day', { number: day.DayNumber })}</h3>
