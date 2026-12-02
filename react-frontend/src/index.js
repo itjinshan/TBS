@@ -7,11 +7,28 @@ import App from './App';
 import reportWebVitals from './reportWebVitals';
 import { store } from './store';
 import { logoutUser } from './actions/authAction';
+import { restoreGuestTrip, claimGuestTrip, flushTripSave } from './actions/tripAction';
 import setupAxiosInterceptors from './utils/axiosInterceptors';
 
 // If the RefreshToken is missing/expired too, log the user out client-side
 // instead of leaving them stuck re-hitting a 401 on every request.
 setupAxiosInterceptors(() => store.dispatch(logoutUser()));
+
+// Autosave wiring (see tripAction.js's autoSaveTrip()):
+// - bring back a logged-out visitor's trip after a reload,
+// - move it into the account whenever auth flips to logged in (a login, or
+//   Navbar.js restoring a saved session on page load),
+// - write any debounced edit right away when the page is hidden or closed.
+store.dispatch(restoreGuestTrip());
+let wasAuthenticated = store.getState().auth.isAuthenticated;
+store.subscribe(() => {
+  const { isAuthenticated } = store.getState().auth;
+  if (isAuthenticated && !wasAuthenticated) store.dispatch(claimGuestTrip());
+  wasAuthenticated = isAuthenticated;
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') store.dispatch(flushTripSave());
+});
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

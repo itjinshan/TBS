@@ -21,6 +21,7 @@ import {
     SET_SIMILAR_SPOTS
 } from "./types";
 import axios from "axios";
+import { saveGuestTrip, loadGuestTrip, clearGuestTrip } from "../utils/guestTrip";
 
 // Send one intake chat turn: adds the user's message immediately, then merges
 // whatever fields the backend's (placeholder) extraction pulls out of it and
@@ -77,62 +78,154 @@ export const generateItinerary = () => (dispatch, getState) => {
         });
 };
 
-// Persists the current itinerary in the background — no manual "Save Trip"
-// button/click anymore. POSTs once to create the trip (the first call after
-// a fresh generation, when `itinerary._id` doesn't exist yet), then PUTs to
-// /trip/:id for every edit after that (see tripReducer.js's SET_ITINERARY_ID/
-// UPDATE_ITINERARY, which carry `_id` forward across refine-chat edits so
-// this always knows which path to take). A no-op for logged-out visitors,
-// same as the old manual button being hidden for them.
-export const autoSaveTrip = () => (dispatch, getState) => {
+// Request body for POST /trip and PUT /trip/:id.
+const buildTripPayload = (tripBrief, itinerary) => ({
+    destination: itinerary.destination,
+    numOfTravelers: tripBrief.numOfTravelers,
+    budget: tripBrief.budget,
+    pace: tripBrief.pace,
+    transportMode: tripBrief.transportMode,
+    preferences: tripBrief.preferences,
+    // itinerary.accommodation, not tripBrief.accommodation — the
+    // no-place path never sets accommodation on tripBrief at all
+    // anymore (see CLAUDE.md's resolved accommodation-timing bug);
+    // a post-generation pick via the refinement chat only ever
+    // lands on itinerary.accommodation (see itineraryPlanner.js's
+    // applyAccommodation()), which is the authoritative post-edit
+    // state here, same as itinerary.days already is below.
+    accommodation: itinerary.accommodation,
+    arrivalPoint: tripBrief.arrivalPoint,
+    departurePoint: tripBrief.departurePoint,
+    livingPreference: tripBrief.livingPreference,
+    days: itinerary.days,
+    startDate: tripBrief.startDate
+});
+
+// How long autoSaveTrip() waits after the last edit before writing, so a
+// burst of edits (e.g. several drag-and-drops in a row) becomes one request.
+export const AUTOSAVE_DEBOUNCE_MS = 1000;
+
+let saveTimer = null;
+let saveInFlight = null; // the running save's promise, if any
+let saveQueued = false; // another edit landed while a save was running
+
+// Writes the current itinerary now: POSTs once to create the trip (the first
+// save after a fresh generation, when `itinerary._id` doesn't exist yet),
+// then PUTs to /trip/:id after that (see tripReducer.js's SET_ITINERARY_ID/
+// UPDATE_ITINERARY, which carry `_id` forward across refine-chat edits).
+// Only one save runs at a time: an edit made mid-save queues exactly one
+// follow-up save, so an older request can never land after a newer one, and
+// a second edit can't POST a duplicate trip before the first POST returns
+// its _id.
+const runTripSave = () => (dispatch, getState) => {
+    if (saveInFlight) {
+        saveQueued = true;
+        return saveInFlight;
+    }
+
     const { tripBrief, itinerary } = getState().trip;
     const { isAuthenticated } = getState().auth;
-    if (!isAuthenticated || !itinerary) return Promise.resolve();
+    if (!isAuthenticated || !itinerary) {
+        dispatch({ type: SET_TRIP_SAVING, payload: false });
+        return Promise.resolve();
+    }
 
-    dispatch({ type: SET_TRIP_SAVING, payload: true });
-
-    const payload = {
-        destination: itinerary.destination,
-        numOfTravelers: tripBrief.numOfTravelers,
-        budget: tripBrief.budget,
-        pace: tripBrief.pace,
-        transportMode: tripBrief.transportMode,
-        preferences: tripBrief.preferences,
-        // itinerary.accommodation, not tripBrief.accommodation — the
-        // no-place path never sets accommodation on tripBrief at all
-        // anymore (see CLAUDE.md's resolved accommodation-timing bug);
-        // a post-generation pick via the refinement chat only ever
-        // lands on itinerary.accommodation (see itineraryPlanner.js's
-        // applyAccommodation()), which is the authoritative post-edit
-        // state here, same as itinerary.days already is below.
-        accommodation: itinerary.accommodation,
-        arrivalPoint: tripBrief.arrivalPoint,
-        departurePoint: tripBrief.departurePoint,
-        livingPreference: tripBrief.livingPreference,
-        days: itinerary.days,
-        startDate: tripBrief.startDate
-    };
-
+    const payload = buildTripPayload(tripBrief, itinerary);
     const request = itinerary._id
         ? axios.put(`/trip/${itinerary._id}`, payload)
         : axios.post("/trip", payload);
 
-    return request
+    saveInFlight = request
         .then(res => {
             if (!itinerary._id) {
                 dispatch({ type: SET_ITINERARY_ID, payload: res.data._id });
             }
-            dispatch({ type: SET_TRIP_SAVING, payload: false });
             dispatch({ type: TRIP_SAVE_ERROR, payload: null });
-            return res.data;
         })
         .catch(err => {
-            dispatch({ type: SET_TRIP_SAVING, payload: false });
             dispatch({
                 type: TRIP_SAVE_ERROR,
                 payload: err.response ? err.response.data : { message: "An error occurred" }
             });
+        })
+        .then(() => {
+            saveInFlight = null;
+            if (saveQueued) {
+                saveQueued = false;
+                return dispatch(runTripSave());
+            }
+            dispatch({ type: SET_TRIP_SAVING, payload: false });
         });
+    return saveInFlight;
+};
+
+// Persists the current itinerary in the background after every edit — there
+// is no manual "Save Trip" button. Logged-in travelers get a debounced write
+// to the DB (see AUTOSAVE_DEBOUNCE_MS and runTripSave() above). Logged-out
+// visitors get an immediate localStorage copy instead (utils/guestTrip.js),
+// which claimGuestTrip() moves into their account once they log in.
+export const autoSaveTrip = () => (dispatch, getState) => {
+    const { tripBrief, itinerary } = getState().trip;
+    const { isAuthenticated } = getState().auth;
+    if (!itinerary) return;
+
+    if (!isAuthenticated) {
+        saveGuestTrip(tripBrief, itinerary);
+        return;
+    }
+
+    dispatch({ type: SET_TRIP_SAVING, payload: true });
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+        saveTimer = null;
+        dispatch(runTripSave());
+    }, AUTOSAVE_DEBOUNCE_MS);
+};
+
+// Skips the debounce wait and writes any pending edit now. Used before
+// logout (the save needs the token that logout is about to clear) and when
+// the page is being hidden or closed. Resolves once every pending or
+// running save has finished.
+export const flushTripSave = () => (dispatch) => {
+    if (saveTimer) {
+        clearTimeout(saveTimer);
+        saveTimer = null;
+        return dispatch(runTripSave());
+    }
+    return saveInFlight || Promise.resolve();
+};
+
+// Moves a logged-out visitor's trip (utils/guestTrip.js) into their account
+// once they're logged in — called whenever auth flips to logged in, including
+// a page load that restores an existing session. Creates a new trip from the
+// stored copy; if that same trip is still the one on screen, it picks up the
+// new _id so later edits PUT to it instead of creating another one.
+export const claimGuestTrip = () => (dispatch, getState) => {
+    const guestTrip = loadGuestTrip();
+    if (!guestTrip || !guestTrip.itinerary) return Promise.resolve();
+
+    return axios
+        .post("/trip", buildTripPayload(guestTrip.tripBrief || {}, guestTrip.itinerary))
+        .then(res => {
+            clearGuestTrip();
+            const { itinerary } = getState().trip;
+            if (itinerary && !itinerary._id) {
+                dispatch({ type: SET_ITINERARY_ID, payload: res.data._id });
+            }
+        })
+        .catch(err => {
+            // Keep the guest copy so the next login can try again.
+            console.error('Could not move the guest trip into the account:', err);
+        });
+};
+
+// Restores a logged-out visitor's trip into the store on page load, so a
+// reload or a reopened tab shows the same plan instead of an empty page.
+export const restoreGuestTrip = () => (dispatch, getState) => {
+    const guestTrip = loadGuestTrip();
+    if (!guestTrip || !guestTrip.itinerary || getState().trip.itinerary) return;
+    dispatch({ type: MERGE_TRIP_BRIEF, payload: guestTrip.tripBrief || {} });
+    dispatch({ type: SET_ITINERARY, payload: guestTrip.itinerary });
 };
 
 // Opens the Itinerary page's refinement conversation — a static, local-only
