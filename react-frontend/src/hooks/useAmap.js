@@ -40,8 +40,13 @@ const useAMap = () => {
     // those lookups itself (confirmed live: AMap.Driving/Walking/Transfer
     // all failed with INVALID_USER_SCODE against it); Polyline just draws
     // whatever path the backend returns.
+    // AMap.Scale/AMap.MapType are preloaded here for the same reason:
+    // Itinerary.js also requests them through AMap.plugin([...]), but without
+    // the preload that callback threw "AMap.MapType is not a constructor"
+    // once this hook became the only loader (the static index.html tag was
+    // removed).
     const script = document.createElement('script');
-    script.src = `https://webapi.amap.com/maps?v=2.0&key=${key}&plugin=AMap.Marker,AMap.InfoWindow,AMap.Geolocation,AMap.ControlBar,AMap.Polyline&callback=${callbackName}`;
+    script.src = `https://webapi.amap.com/maps?v=2.0&key=${key}&plugin=AMap.Marker,AMap.InfoWindow,AMap.Geolocation,AMap.ControlBar,AMap.Polyline,AMap.Scale,AMap.MapType&callback=${callbackName}`;
     script.async = true;
     script.onerror = () => {
       console.error('AMap script failed to load');
