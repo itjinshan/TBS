@@ -240,6 +240,38 @@ export const sendDirectSwap = (dayNumber, targetSpotName, replacement) => (dispa
         });
 };
 
+// Applies a traveler's drag-and-drop reorder/move from the Itinerary page —
+// the UI already knows the exact source day/spot and destination day/index
+// from the drag gesture itself, so this sends `directMove` instead of a
+// chat `message`, same bypass-NLU pattern sendDirectSwap already uses for
+// the similar-attractions carousel's Swap button. Still goes through the
+// same refinement chat log and POST /trip/refine endpoint.
+export const sendDirectMove = (sourceDayNumber, spotName, destDayNumber, destIndex) => (dispatch, getState) => {
+    dispatch({ type: SET_REFINEMENT_LOADING, payload: true });
+
+    const { itinerary, refinementStage, accommodationCandidates } = getState().trip;
+
+    return axios
+        .post('/trip/refine', { itinerary, refinementStage, accommodationCandidates, directMove: { sourceDayNumber, spotName, destDayNumber, destIndex } })
+        .then(res => {
+            const { reply, stage, itinerary: updatedItinerary } = res.data;
+            if (updatedItinerary) {
+                dispatch({ type: UPDATE_ITINERARY, payload: updatedItinerary });
+                dispatch(autoSaveTrip());
+            }
+            dispatch({ type: ADD_REFINEMENT_MESSAGE, payload: { text: reply, sender: 'bot' } });
+            dispatch({ type: SET_REFINEMENT_STAGE, payload: stage });
+            dispatch({ type: SET_REFINEMENT_LOADING, payload: false });
+        })
+        .catch(err => {
+            dispatch({
+                type: REFINEMENT_ERRORS,
+                payload: err.response ? err.response.data : { message: "An error occurred" }
+            });
+            dispatch({ type: SET_REFINEMENT_LOADING, payload: false });
+        });
+};
+
 export const resetTrip = () => ({ type: RESET_TRIP });
 
 // Loads an already-saved trip (from the profile page's trip history) into

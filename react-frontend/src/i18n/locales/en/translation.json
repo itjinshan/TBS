@@ -126,6 +126,7 @@
     "photoPrev": "Previous photo",
     "photoNext": "Next photo",
     "photoCount": "Photo {{current}} of {{total}}",
+    "dragHandle": "Drag to reorder or move to another day",
     "similarSpots": {
       "close": "Close",
       "swap": "Swap in this spot",

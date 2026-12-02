@@ -15,7 +15,8 @@ var {
     SPOT_REQUEST_BUFFER_MULTIPLIER,
     rankReplacementCandidates,
     attachPhotos,
-    applyChosenReplacement
+    applyChosenReplacement,
+    moveSpot
 } = require('../Services/itineraryPlanner');
 var spotSourcing = require('../Services/spotSourcing');
 var nluExtraction = require('../Services/nluExtraction');
@@ -601,6 +602,20 @@ router.post('/refine', function (req, res) {
             return respond(directResult.reply, REFINE_STAGES.EDITING);
         }
         return respond(directResult.reply + t(req.lang, 'refineAnythingElseSuffix'), REFINE_STAGES.EDITING, directResult.itinerary);
+    }
+
+    // Same standalone-action pattern as directSwap above, for the Itinerary
+    // page's drag-and-drop reorder/move (see CLAUDE.md, "Drag-and-drop
+    // reordering of spot cards") — the UI already knows the exact source
+    // day/spot and destination day/index from the drag gesture itself, so
+    // this goes straight to moveSpot's array surgery, no NLU/chat parsing.
+    if (req.body.directMove) {
+        var directMove = req.body.directMove;
+        var moveResult = moveSpot(itinerary, directMove.sourceDayNumber, directMove.spotName, directMove.destDayNumber, directMove.destIndex, req.lang);
+        if (!moveResult.ok) {
+            return respond(moveResult.reply, REFINE_STAGES.EDITING);
+        }
+        return respond(moveResult.reply + t(req.lang, 'refineAnythingElseSuffix'), REFINE_STAGES.EDITING, moveResult.itinerary);
     }
 
     switch (stage) {
