@@ -108,8 +108,8 @@ function nextOtherPrefQuestion(mergedBrief, lang) {
 // by the accommodation confirm flow (which shows every candidate for the
 // traveler to pick from) and resolvePlacePoint below (which just takes the
 // top match, no confirm step).
-function lookupPlaceCandidates(query, city, lang) {
-    return amapPlaces.searchPlaces(query, city)
+function lookupPlaceCandidates(query, city, lang, searchOptions) {
+    return amapPlaces.searchPlaces(query, city, searchOptions)
         .then(function (candidates) {
             return candidates.length ? candidates : [fallbackCandidate(query, lang)];
         })
@@ -159,9 +159,13 @@ function pickBestCandidate(query, candidates) {
 // traveler-facing confirm step — lower stakes than picking a hotel to stay
 // at, this is just for anchoring the itinerary's route and plotting it on
 // the map, so the top type-aware Amap match (or the graceful unverified
-// fallback) is good enough.
+// fallback) is good enough. The destination only biases the search rather
+// than limiting it: travelers often arrive from or leave through another
+// city, and a city-limited search for "延吉机场" on a Harbin trip used to
+// return Harbin's airport without any sign it was the wrong place (see
+// describeResolvedPoints below for how the result is shown back).
 function resolvePlacePoint(name, city, lang) {
-    return lookupPlaceCandidates(name, city, lang).then(function (candidates) {
+    return lookupPlaceCandidates(name, city, lang, { cityLimit: false }).then(function (candidates) {
         return pickBestCandidate(name, candidates);
     });
 }
@@ -206,6 +210,28 @@ function resolvePlacePointFields(otherPrefFields, destination, existingArrivalPo
             });
         });
     return Promise.all(resolutions).then(function () { return otherPrefFields; });
+}
+
+// One line per arrival/departure point resolved this turn, saying what it
+// was matched to, so a wrong match is visible in the chat right away
+// instead of only in the Trip Brief. A point with no coordinates is the
+// unverified fallback (no Amap match) and says so. Returns '' when neither
+// point was answered this turn.
+function describeResolvedPoints(otherPrefFields, lang) {
+    return ['arrivalPoint', 'departurePoint']
+        .filter(function (field) { return otherPrefFields[field] && typeof otherPrefFields[field] === 'object'; })
+        .map(function (field) {
+            var point = otherPrefFields[field];
+            var key = typeof point.Latitude === 'number' ? 'pointResolved' : 'pointNotOnMap';
+            return t(lang, key, t(lang, field === 'arrivalPoint' ? 'arrivalPointLabel' : 'departurePointLabel'), point.Name);
+        })
+        .join(' ');
+}
+
+// Prefixes `reply` with describeResolvedPoints' summary, if there is one.
+function withResolvedPoints(otherPrefFields, reply, lang) {
+    var summary = describeResolvedPoints(otherPrefFields, lang);
+    return summary ? t(lang, 'resolvedPointsThen', summary, reply) : reply;
 }
 
 // Appends an instruction to the pending-question context so the LLM
@@ -482,16 +508,16 @@ router.post('/intake', function (req, res) {
                     var otherQuestion = nextOtherPrefQuestion(mergedBrief, req.lang);
 
                     if (otherQuestion) {
-                        respond(otherPrefFields, otherQuestion.question, STAGES.OTHER_PREFS);
+                        respond(otherPrefFields, withResolvedPoints(otherPrefFields, otherQuestion.question, req.lang), STAGES.OTHER_PREFS);
                     } else if (mergedBrief.accommodationChoice === 'no_place') {
                         // No hotel prompt during intake (see CLAUDE.md's
                         // resolved accommodation-timing bug) — settling
                         // accommodation happens on the Itinerary page after
                         // the traveler has actually seen the generated spots
                         // (POST /refine's REFINE_STAGES.PICK_ACCOMMODATION).
-                        respond(otherPrefFields, t(req.lang, 'willGenerateFirst'), STAGES.READY);
+                        respond(otherPrefFields, withResolvedPoints(otherPrefFields, t(req.lang, 'willGenerateFirst'), req.lang), STAGES.READY);
                     } else {
-                        respond(otherPrefFields, t(req.lang, 'readyToGenerate'), STAGES.READY);
+                        respond(otherPrefFields, withResolvedPoints(otherPrefFields, t(req.lang, 'readyToGenerate'), req.lang), STAGES.READY);
                     }
                 })
                 .catch(respondError);
@@ -500,9 +526,15 @@ router.post('/intake', function (req, res) {
 
         case STAGES.READY:
         default: {
+            // A correction after the last question ("出发地是延吉机场") lands
+            // here, so arrival/departure answers get resolved to a real point
+            // the same way OTHER_PREFS does, not stored as raw text.
             nluExtraction.extractOtherPrefs(message)
                 .then(function (otherPrefFields) {
-                    respond(otherPrefFields, t(req.lang, 'readyToGenerate'), STAGES.READY);
+                    return resolvePlacePointFields(otherPrefFields, tripBrief.destination, tripBrief.arrivalPoint, req.lang);
+                })
+                .then(function (otherPrefFields) {
+                    respond(otherPrefFields, withResolvedPoints(otherPrefFields, t(req.lang, 'readyToGenerate'), req.lang), STAGES.READY);
                 })
                 .catch(respondError);
             break;
