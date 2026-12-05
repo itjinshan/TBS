@@ -21,7 +21,14 @@ function toAmapCityParam(city) {
 // "Planned: Lodging Flow", action item #2). Requires AMAP_WEB_SERVICE_KEY —
 // a Web service API key from https://console.amap.com, NOT the JS API key
 // useAmap.js loads client-side for map rendering.
-function searchPlaces(query, city) {
+//
+// By default the search is limited to `city` (a hotel in the trip's
+// destination). Pass `{ cityLimit: false }` to use `city` only as a ranking
+// bias: an arrival or departure point is often in another city ("延吉机场"
+// on a Harbin trip), and a hard limit would quietly return the destination's
+// own airport instead.
+function searchPlaces(query, city, options) {
+    var cityLimit = !options || options.cityLimit !== false;
     var key = process.env.AMAP_WEB_SERVICE_KEY;
     if (!key) {
         return Promise.reject(new Error('AMAP_WEB_SERVICE_KEY is not configured'));
@@ -34,7 +41,7 @@ function searchPlaces(query, city) {
             key: key,
             keywords: query,
             city: amapCity || '',
-            citylimit: !!amapCity,
+            citylimit: cityLimit && !!amapCity,
             offset: 5,
             page: 1,
             extensions: 'base'

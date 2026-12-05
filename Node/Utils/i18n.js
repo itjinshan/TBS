@@ -65,6 +65,11 @@ const strings = {
 
         // trip.js — intake stage replies
         addressNotVerified: "Address not verified — lookup unavailable",
+        arrivalPointLabel: "Arriving from",
+        departurePointLabel: "Departing from",
+        pointResolved: (label, name) => `${label}: ${name}.`,
+        pointNotOnMap: (label, name) => `${label}: "${name}" (I couldn't find it on the map, so I've kept it as you typed it).`,
+        resolvedPointsThen: (summary, reply) => `${summary} If that's not right, just tell me the correct place. ${reply}`,
         suggestedStay: (n, destination) => `Suggested stay #${n} in ${destination}`,
         addressPending: "Address pending — DS-Service unavailable",
         accommodationSettleIntro: "Now let's settle your accommodation — here are some options near where you'll actually be visiting:",
@@ -170,6 +175,11 @@ const strings = {
 
         // trip.js — intake stage replies
         addressNotVerified: "地址未验证——暂时无法查询",
+        arrivalPointLabel: "到达地",
+        departurePointLabel: "出发地",
+        pointResolved: (label, name) => `${label}：${name}。`,
+        pointNotOnMap: (label, name) => `${label}：“${name}”（地图上没找到这个地点，先按你输入的记下）。`,
+        resolvedPointsThen: (summary, reply) => `${summary}如果不对，直接告诉我正确的地点。${reply}`,
         suggestedStay: (n, destination) => `${destination} 推荐住宿 #${n}`,
         addressPending: "地址待补充——DS-Service 暂不可用",
         accommodationSettleIntro: "现在来确定你的住宿吧——这里是一些在你实际游览区域附近的选项：",
