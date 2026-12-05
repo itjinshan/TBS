@@ -29,6 +29,8 @@ class LoginModal extends Component {
       Password: "",
       errors: {},
       forgotPasswordOpen: false,
+      showForgotPassword: false,
+      showRegisterOpen: false,
       registerOpen: false,
     };
     this.onChange = this.onChange.bind(this);
@@ -42,6 +44,8 @@ class LoginModal extends Component {
       this.props.onClose();
       this.setState({
         forgotPasswordOpen: false,
+        showForgotPassword: false,
+        showRegisterOpen: false,
         registerOpen: false,
         errors: {}
       });
@@ -140,16 +144,15 @@ class LoginModal extends Component {
           {needsVerification && (
             resendStatus
               ? <Typography variant="body2" className="link">{resendStatusMSG}</Typography>
-              : <a
-                  href="#"
-                  className="link"
+              : <button type="button"
+                  className="link-button"
                   onClick={(e) => {
                     e.preventDefault();
                     this.handleResendVerification();
                   }}
                 >
                   {t('auth.login.resendVerification')}
-                </a>
+                </button>
           )}
 
           <Divider className="login-modal-divider">{t('auth.login.or')}</Divider>
@@ -174,26 +177,24 @@ class LoginModal extends Component {
           </div>
 
           <div className="other-footer-links">
-            <a
-              href="#"
-              className="link"
+            <button type="button"
+              className="link-button"
               onClick={(e) => {
                 e.preventDefault();
                 this.toggleForgotPassword();
               }}
             >
               {t('auth.login.forgotPassword')}
-            </a>
-            <a
-              href="#"
-              className="link"
+            </button>
+            <button type="button"
+              className="link-button"
               onClick={(e) => {
                 e.preventDefault();
                 this.toggleRegister();
               }}
             >
               {t('auth.login.noAccount')}
-            </a>
+            </button>
           </div>
         </DialogContent>
       </Dialog>

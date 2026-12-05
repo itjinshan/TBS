@@ -96,9 +96,8 @@ class RegisterModal extends Component {
           <DialogContent className="modal-content">
             <Typography>{auth.registrationMessage}</Typography>
             <div className="other-footer-links">
-              <a
-                href="#"
-                className="link"
+              <button type="button"
+                className="link-button"
                 onClick={(e) => {
                   e.preventDefault();
                   this.props.resetRegisterPending();
@@ -106,7 +105,7 @@ class RegisterModal extends Component {
                 }}
               >
                 {t('auth.register.backToLogin')}
-              </a>
+              </button>
             </div>
           </DialogContent>
         </Dialog>
@@ -225,16 +224,15 @@ class RegisterModal extends Component {
           </div>
 
           <div className="other-footer-links">
-            <a
-                href="#"
-                className="link"
+            <button type="button"
+                className="link-button"
                 onClick={(e) => {
                   e.preventDefault();
                   this.props.returnToLoginClick();
                 }}
               >
                 {t('auth.register.backToLogin')}
-              </a>
+              </button>
           </div>
         </DialogContent>
       </Dialog>

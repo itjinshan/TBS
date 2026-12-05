@@ -40,7 +40,7 @@ import {
     
     // ...state = current state
     // if payload is empty 'isAuthenticated' is false
-    export default function(state = initialState, action) {
+    export default function authReducer(state = initialState, action) {
       switch (action.type) {
         case PROFILE_LOADING:
           return {

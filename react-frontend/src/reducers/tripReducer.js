@@ -40,7 +40,7 @@ const initialState = {
     similarSpotsBySpot: {} // spot.Name -> candidate[], see SET_SIMILAR_SPOTS
 };
 
-export default function (state = initialState, action) {
+export default function tripReducer(state = initialState, action) {
     switch (action.type) {
         case ADD_TRIP_MESSAGE:
             return {

@@ -17,6 +17,15 @@ const HOW_IT_WORKS_STEPS = ['tell', 'plan', 'adjust'];
 // Reuses the three colored card styles from Home.css.
 const STEP_CARD_STYLES = ['blog', 'tips', 'deals'];
 
+// Hero background images; one is picked at random on each visit.
+const HERO_BACKGROUNDS = [
+  'https://images.unsplash.com/photo-1506929562872-bb421503ef21?auto=format&fit=crop&w=1920',
+  'https://images.unsplash.com/photo-1483728642387-6c3bdd6c93e5?auto=format&fit=crop&w=1920',
+  'https://images.unsplash.com/photo-1464037866556-6812c9d1c72e?auto=format&fit=crop&w=1920',
+  'https://images.unsplash.com/photo-1470115636492-6d2b56f9146d?auto=format&fit=crop&w=1920',
+  'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1920'
+];
+
 const Home = () => {
   const { t } = useTranslation();
 
@@ -53,21 +62,13 @@ const Home = () => {
     }
   ];
 
-  // Hero background images array
-  const heroBackgrounds = [
-    'https://images.unsplash.com/photo-1506929562872-bb421503ef21?auto=format&fit=crop&w=1920',
-    'https://images.unsplash.com/photo-1483728642387-6c3bdd6c93e5?auto=format&fit=crop&w=1920',
-    'https://images.unsplash.com/photo-1464037866556-6812c9d1c72e?auto=format&fit=crop&w=1920',
-    'https://images.unsplash.com/photo-1470115636492-6d2b56f9146d?auto=format&fit=crop&w=1920',
-    'https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=1920'
-  ];
 
   // State for random background
   const [heroBackground, setHeroBackground] = useState('');
 
   // Set random background on component mount
   useEffect(() => {
-    const randomImage = heroBackgrounds[Math.floor(Math.random() * heroBackgrounds.length)];
+    const randomImage = HERO_BACKGROUNDS[Math.floor(Math.random() * HERO_BACKGROUNDS.length)];
     setHeroBackground(randomImage);
   }, []);
 
@@ -90,10 +91,10 @@ const Home = () => {
 
           <div className="hero-tags">
             <span>{t('hero.popular')}</span>
-            <a href="#">{t('hero.tags.beach')}</a>
-            <a href="#">{t('hero.tags.mountain')}</a>
-            <a href="#">{t('hero.tags.city')}</a>
-            <a href="#">{t('hero.tags.adventure')}</a>
+            <span className="hero-tag">{t('hero.tags.beach')}</span>
+            <span className="hero-tag">{t('hero.tags.mountain')}</span>
+            <span className="hero-tag">{t('hero.tags.city')}</span>
+            <span className="hero-tag">{t('hero.tags.adventure')}</span>
           </div>
         </div>
       </section>

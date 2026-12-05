@@ -4,8 +4,7 @@ import "./Footer.css";
 // media imports
 import TBSLogo from "../../images/tbs_logo.png";
 import { FaFacebook, FaTwitter, FaInstagram } from 'react-icons/fa';
-import { SiXiaohongshu, SiTiktok, SiPinterest, SiWechat } from 'react-icons/si';
-import WeChatIcon from '../../utils/WechatIcon';
+import { SiXiaohongshu } from 'react-icons/si';
 
 const Footer = () => {
   const { t } = useTranslation();
@@ -46,12 +45,12 @@ const Footer = () => {
 
         <div className="footer-social-grid">
           <div className="social-row">
-            <a href="#" aria-label="Facebook"><FaFacebook className="social-icon" /></a>
-            <a href="#" aria-label="Twitter"><FaTwitter className="social-icon" /></a>
+            <span className="social-link" role="img" aria-label="Facebook"><FaFacebook className="social-icon" /></span>
+            <span className="social-link" role="img" aria-label="Twitter"><FaTwitter className="social-icon" /></span>
           </div>
           <div className="social-row">
-            <a href="#" aria-label={t('footer.xiaohongshu')}><SiXiaohongshu className="social-icon xiaohongshu" /></a>
-            <a href="#" aria-label="Instagram"><FaInstagram className="social-icon" /></a>
+            <span className="social-link" role="img" aria-label={t('footer.xiaohongshu')}><SiXiaohongshu className="social-icon xiaohongshu" /></span>
+            <span className="social-link" role="img" aria-label="Instagram"><FaInstagram className="social-icon" /></span>
           </div>
         </div>
       </div>

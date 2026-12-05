@@ -1,6 +1,5 @@
 import React, { Component } from 'react'
 import { BrowserRouter as Router, Route, Routes, useLocation } from "react-router-dom";
-import PrivateRoute from "./utils/PrivateRoute";
 
 import NavBar from "./components/layout/Navbar"
 import Footer from "./components/layout/Footer"

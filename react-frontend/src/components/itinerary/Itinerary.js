@@ -472,10 +472,13 @@ const Itinerary = ({ auth }) => {
   }, [mapView]);
 
   // Draw markers and routes once the view is ready, and again whenever the
-  // marker data changes.
+  // marker data changes. updateMarkers is redefined every render (it reads
+  // the current itinerary, language and dispatch), so the effect calls the
+  // latest one through a ref instead of re-running on each new function.
+  const updateMarkersRef = useRef(null);
   useEffect(() => {
     if (mapView) {
-      updateMarkers(markers);
+      updateMarkersRef.current(markers);
     }
   }, [mapView, markers]);
 
@@ -606,6 +609,7 @@ const Itinerary = ({ auth }) => {
     // alone keeps the whole route in view in practice.
     view.fitTo(markersRef.current);
   };
+  updateMarkersRef.current = updateMarkers;
 
   const handleMouseDown = (e) => {
     setIsDragging(true);
@@ -615,42 +619,30 @@ const Itinerary = ({ auth }) => {
     document.body.style.userSelect = 'none'; // Prevent text selection during drag
   };
 
-  const handleMouseMove = (e) => {
-    if (!isDragging || !containerRef.current) return;
-
-    const containerRect = containerRef.current.getBoundingClientRect();
-    const containerWidth = containerRect.width;
-    const deltaX = e.clientX - startX.current;
-    const deltaRatio = (deltaX / containerWidth) * 100;
-
-    // Calculate new ratio based on starting position
-    let newRatio = startRatio.current + deltaRatio;
-
-    // Constrain between 25% and 75%
-    newRatio = Math.max(25, Math.min(75, newRatio));
-
-    setSplitRatio(newRatio);
-  };
-
-  const handleMouseUp = () => {
-    setIsDragging(false);
-    document.body.style.cursor = '';
-    document.body.style.userSelect = '';
-  };
-
+  // While dragging the splitter, follow the mouse anywhere on the page and
+  // stop on release. Listeners are only attached during a drag.
   useEffect(() => {
-    const handleGlobalMouseUp = () => {
-      if (isDragging) {
-        handleMouseUp();
-      }
+    if (!isDragging) return undefined;
+
+    const handleMouseUp = () => {
+      setIsDragging(false);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+
+    const handleMouseMove = (e) => {
+      if (!containerRef.current) return;
+      const containerWidth = containerRef.current.getBoundingClientRect().width;
+      const deltaRatio = ((e.clientX - startX.current) / containerWidth) * 100;
+      // Constrain between 25% and 75%
+      setSplitRatio(Math.max(25, Math.min(75, startRatio.current + deltaRatio)));
     };
 
     document.addEventListener('mousemove', handleMouseMove);
-    document.addEventListener('mouseup', handleGlobalMouseUp);
-
+    document.addEventListener('mouseup', handleMouseUp);
     return () => {
       document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleGlobalMouseUp);
+      document.removeEventListener('mouseup', handleMouseUp);
     };
   }, [isDragging]);
 

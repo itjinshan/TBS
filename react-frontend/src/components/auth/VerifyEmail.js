@@ -73,16 +73,15 @@ class VerifyEmail extends Component {
                     }
 
                     <div className="other-footer-links">
-                        <a
-                            href="#"
-                            className="link"
+                        <button type="button"
+                            className="link-button"
                             onClick={(e) => {
                                 e.preventDefault();
                                 this.handleClose();
                             }}
                         >
                             {t('auth.verifyEmail.backToHome')}
-                        </a>
+                        </button>
                     </div>
                 </DialogContent>
             </Dialog>
