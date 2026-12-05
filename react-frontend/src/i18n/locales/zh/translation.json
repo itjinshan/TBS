@@ -230,7 +230,12 @@
     "placeholder": "输入你的问题…",
     "send": "发送",
     "greeting": "你好！我可以帮你规划旅行行程。有什么可以帮你的吗？",
-    "failed": "抱歉，暂时无法处理你的请求，请重试。"
+    "failed": "抱歉，暂时无法处理你的请求，请重试。",
+    "loginRequired": "今天的免费消息已用完。登录后可继续聊天，当前对话会保存到你的账号。",
+    "logIn": "登录",
+    "dailyLimit": "今天的消息次数已达上限，请明天再来。",
+    "guestRemaining_one": "今天还剩 {{count}} 条免费消息，登录可获得更多。",
+    "guestRemaining_other": "今天还剩 {{count}} 条免费消息，登录可获得更多。"
   },
   "home": {
     "featured": {

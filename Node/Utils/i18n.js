@@ -131,6 +131,10 @@ const strings = {
         refreshTokenError: "Couldn't refresh your session. Please log in again.",
         chatInvalidQuery: "Please type a question first.",
         chatServiceError: "The travel assistant isn't available right now. Please try again in a moment.",
+        chatQueryTooLong: (max) => `Please keep your question under ${max} characters.`,
+        chatLoginRequired: "You've used today's free messages. Log in to keep chatting.",
+        chatDailyLimit: "You've reached today's message limit. Please come back tomorrow.",
+        chatHistoryError: "Couldn't load your chat history. Please try again.",
 
         // Fallback itinerary (Services/fallbackItinerary.js)
         fallbackDestination: "Your destination",
@@ -266,6 +270,10 @@ const strings = {
         refreshTokenError: "无法刷新登录状态，请重新登录。",
         chatInvalidQuery: "请先输入你的问题。",
         chatServiceError: "旅行助手暂时无法使用，请稍后再试。",
+        chatQueryTooLong: (max) => `问题请控制在 ${max} 个字符以内。`,
+        chatLoginRequired: "今天的免费消息已用完，登录后可继续聊天。",
+        chatDailyLimit: "今天的消息次数已达上限，请明天再来。",
+        chatHistoryError: "无法加载聊天记录，请重试。",
 
         fallbackDestination: "你的目的地",
 
