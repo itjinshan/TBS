@@ -258,135 +258,96 @@ router.post("/resend-verification", (req, res) => {
     });
 });
 
-// Forgot Password
-router.put("/forgot-password", (req, res) => {
+// IP-based limit on reset-link requests, so the endpoint can't be used to
+// flood someone's inbox. Answers in the same shape the forgot-password
+// modal already shows (statusmsg + forgetStatus).
+const forgotPasswordLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: (req) => ({ statusmsg: t(req.lang, "tooManyResetRequests"), forgetStatus: false })
+});
+
+// Forgot Password. Always gives the same answer whether or not the email
+// has an account, so the form can't be used to find out who's registered.
+// The reset token is a 20-minute JWT, stored on the user so it works once
+// (see setPasswordFromToken below).
+router.put("/forgot-password", forgotPasswordLimiter, (req, res) => {
   const Email = req.body.Email;
-  const errors = {};
+  const sent = () => res.json({ statusmsg: t(req.lang, "passwordResetLinkSent"), forgetStatus: true });
+
   User.findOne({ Email })
-      .then(user => {
-        if(!user){
-          errors.Email = t(req.lang, "emailNotFound");
-          return res.status(404).json(errors);
-        }
-        let resetToken = jwt.sign({ UserID: user._id }, process.env.resetSecret, { expiresIn: 1200 });
-        user.updateOne({ ResetToken: resetToken }, (err, success) => {
-          if(err){
-              res.json({
-                  statusmsg: t(req.lang, "forgotPasswordSendError"),
-                  forgetStatus: false
-              });
-            } else {
-              res.json({
-                  statusmsg: t(req.lang, "passwordResetLinkSent"),
-                  forgetStatus: true
-              });
-            }
-        });
-        // forgotPasswordEmail(Email, resetToken);
-      })
-})
-
-// Reset Password
-router.put("/reset-password", (req,res) => {
-    // user fills out the form do a POST req here
-    const { errors, isValid } = validateResetInput(req.body, req.lang);
-    //check validation
-    if (!isValid) {
-      return res.status(400).json(errors);
-    }
-  const resetToken = req.body.ResetToken;
-  let newPassword = req.body.Password;
-  if(resetToken){
-    jwt.verify(resetToken, process.env.RESETSECRET, (err, decoded) => {
-      if(err){
-        return res.json({
-          statusmsg: t(req.lang, "resetLinkExpired"),
-          resetStatus: false
-        })
-      }
-      const UserID = decoded.UserID;
-      User.findById({ _id: UserID })
-          .then( user => {
-            if(!user){
-              return res.json({
-                statusmsg: t(req.lang, "resetPasswordUserError"),
-                resetStatus: false
-              })
-            }
-            bcrypt.genSalt(10, (err, salt) => {
-              bcrypt.hash(newPassword, salt, (err, hash) => {
-                  if (err) throw err;
-                  newPassword = hash;
-                  user.update({ Password: newPassword, ResetToken: '' }, (err, success) => {
-                    if(err){
-                      return res.json({
-                        statusmsg: t(req.lang, "resetPasswordDbError"),
-                        resetStatus: false
-                      })
-                    }
-                    return res.json({
-                      statusmsg: t(req.lang, "passwordUpdatedSuccess"),
-                      resetStatus: true
-                    })
-                  })
-              });
-            });
-          })
+    .then(user => {
+      if (!user) return sent();
+      const resetToken = jwt.sign({ UserID: user._id }, process.env.RESETSECRET, { expiresIn: 1200 });
+      user.ResetToken = resetToken;
+      return user.save().then(() => {
+        forgotPasswordEmail(user.Email, resetToken, req.lang);
+        sent();
+      });
     })
-  }else{
-    return res.status(400).json(errors);
-  }
-})
+    .catch(err => {
+      console.error("Forgot password failed:", err.message);
+      res.json({ statusmsg: t(req.lang, "forgotPasswordSendError"), forgetStatus: false });
+    });
+});
 
-router.put("/create-password", (req,res) => {
-  // user fills out the form do a POST req here
+// Shared by reset-password and create-password: checks the emailed token
+// (valid JWT, and still the user's current ResetToken, so each link works
+// once), then saves the new password and clears the token. `statusField`
+// and `messages` keep each route's existing response shape and wording.
+function setPasswordFromToken(req, res, statusField, messages) {
   const { errors, isValid } = validateResetInput(req.body, req.lang);
-  //check validation
   if (!isValid) {
     return res.status(400).json(errors);
   }
   const resetToken = req.body.ResetToken;
-  let newPassword = req.body.Password;
-  if(resetToken){
-    jwt.verify(resetToken, process.env.resetSecret, (err, decoded) => {
-      if(err){
-        return res.json({
-          statusmsg: t(req.lang, "createPasswordLinkExpired"),
-          createStatus: false
-        })
-      }
-      const UserID = decoded.UserID;
-      User.findById({ _id: UserID })
-          .then( user => {
-            if(!user){
-              return res.json({
-                statusmsg: t(req.lang, "createPasswordUserError"),
-                createStatus: false
-              })
-            }
-            bcrypt.genSalt(10, (err, salt) => {
-              bcrypt.hash(newPassword, salt, (err, hash) => {
-                  if (err) throw err;
-                  newPassword = hash;
-                  user.update({ Password: newPassword, ResetToken: '' }, (err, success) => {
-                    if(err){
-                      return res.json({
-                        statusmsg: t(req.lang, "createPasswordDbError"),
-                        createStatus: false
-                      })
-                    }
-                    return res.json({
-                      statusmsg: t(req.lang, "passwordUpdatedSuccess"),
-                      createStatus: true
-                    })
-                  })
-              });
-            });
-          })
-    })
-  }else{
-    return res.status(400).json(errors);
+  const reply = (ok, key) => res.json({ statusmsg: t(req.lang, key), [statusField]: ok });
+  if (!resetToken) {
+    return reply(false, messages.expired);
   }
-})
+
+  let decoded;
+  try {
+    decoded = jwt.verify(resetToken, process.env.RESETSECRET);
+  } catch (err) {
+    return reply(false, messages.expired);
+  }
+
+  User.findById(decoded.UserID)
+    .then(user => {
+      if (!user) return reply(false, messages.userError);
+      if (user.ResetToken !== resetToken) return reply(false, messages.expired);
+      return bcrypt.hash(req.body.Password, 10).then(hash => {
+        user.Password = hash;
+        user.ResetToken = '';
+        return user.save().then(() => reply(true, "passwordUpdatedSuccess"));
+      });
+    })
+    .catch(err => {
+      console.error("Setting password failed:", err.message);
+      reply(false, messages.dbError);
+    });
+}
+
+// Reset Password (the link from the forgot-password email)
+router.put("/reset-password", (req, res) => {
+  setPasswordFromToken(req, res, "resetStatus", {
+    expired: "resetLinkExpired",
+    userError: "resetPasswordUserError",
+    dbError: "resetPasswordDbError"
+  });
+});
+
+// Create Password (for an account without one yet). Uses the same token
+// mechanism as reset; nothing sends a create-password link today.
+router.put("/create-password", (req, res) => {
+  setPasswordFromToken(req, res, "createStatus", {
+    expired: "createPasswordLinkExpired",
+    userError: "createPasswordUserError",
+    dbError: "createPasswordDbError"
+  });
+});
 
 module.exports = router;

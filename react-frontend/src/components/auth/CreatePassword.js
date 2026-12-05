@@ -48,7 +48,8 @@ class CreatePassword extends Component {
     }
 
     bouncePage(){
-      this.props.navigate("/login");
+      // Login is a modal on the homepage; there is no /login route.
+      this.props.navigate("/");
     }
     
     onSubmit(e) {
@@ -57,7 +58,7 @@ class CreatePassword extends Component {
         const newPassword = {
           Password: this.state.Password,
           Password2: this.state.Password2,
-          ResetToken: this.props.location.search.split("=")[1]
+          ResetToken: new URLSearchParams(this.props.location.search).get("ResetToken")
         };
         this.props.createPassword(newPassword);
     }

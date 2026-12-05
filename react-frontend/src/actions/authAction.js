@@ -174,7 +174,7 @@ export const getProfileInfo = () => dispatch => {
         });
         dispatch({
             type: GET_ERRORS,
-            payload: err.response.data
+            payload: errorPayload(err)
         });
       });
 };
@@ -214,12 +214,19 @@ export const forgotPassword = userEmail => dispatch => {
         })
       })
       .catch(err => {
+        // The rate limiter (429) answers in the same shape as a normal
+        // reply, so show its message where the modal shows the status.
+        const data = err.response && err.response.data;
+        if (data && data.statusmsg) {
+            dispatch({ type: FORGET_STATUS, payload: { forgetStatus: false, statusmsg: data.statusmsg } });
+            return;
+        }
         dispatch({
             type: AUTH_ERRORS
         });
         dispatch({
             type: GET_ERRORS,
-            payload: err.response.data
+            payload: errorPayload(err)
         });
       });
 }
@@ -227,7 +234,7 @@ export const forgotPassword = userEmail => dispatch => {
 // Reset Password
 export const resetPassword = newCredential => dispatch => {
     axios
-      .put("auth/reset-password", newCredential)
+      .put("/auth/reset-password", newCredential)
       .then(res =>{
         let reset = {
             resetStatus: res.data.resetStatus,
@@ -245,7 +252,7 @@ export const resetPassword = newCredential => dispatch => {
         });
         dispatch({
             type: GET_ERRORS,
-            payload: err.response.data
+            payload: errorPayload(err)
         });
     });
 }
@@ -253,7 +260,7 @@ export const resetPassword = newCredential => dispatch => {
 // Create Password
 export const createPassword = newCredential => dispatch => {
     axios
-      .put("auth/create-password", newCredential)
+      .put("/auth/create-password", newCredential)
       .then(res =>{
         let create = {
             createStatus: res.data.createStatus,
@@ -270,7 +277,7 @@ export const createPassword = newCredential => dispatch => {
         });
         dispatch({
             type: GET_ERRORS,
-            payload: err.response.data
+            payload: errorPayload(err)
         });
     });
 }

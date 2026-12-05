@@ -1,8 +1,8 @@
 const { t } = require('../Utils/i18n');
 const { sendEmail, escapeHtml, frontendUrl } = require('./sendEmail');
 
-// Not called yet: the forgot-password route has its send commented out (see
-// CLAUDE.md, Pending Tasks → Bugs, forgot-password flow).
+// Sent by APIs/auth.js's PUT /forgot-password. The link opens the frontend's
+// /reset-password page, which posts the token back to PUT /reset-password.
 module.exports = function forgotPasswordEmail(Email, resetToken, lang) {
   const link = frontendUrl(`/reset-password?ResetToken=${encodeURIComponent(resetToken)}`);
   const body = `
