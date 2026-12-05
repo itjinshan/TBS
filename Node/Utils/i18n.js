@@ -71,7 +71,7 @@ const strings = {
         pointNotOnMap: (label, name) => `${label}: "${name}" (I couldn't find it on the map, so I've kept it as you typed it).`,
         resolvedPointsThen: (summary, reply) => `${summary} If that's not right, just tell me the correct place. ${reply}`,
         suggestedStay: (n, destination) => `Suggested stay #${n} in ${destination}`,
-        addressPending: "Address pending — DS-Service unavailable",
+        addressPending: "Address pending — lookup unavailable",
         accommodationSettleIntro: "Now let's settle your accommodation — here are some options near where you'll actually be visiting:",
         accommodationSettleOutro: "Which one would you like to go with? (you can also click a marker on the map)",
         intakeGenericError: "Something went wrong while processing that — please try again.",
@@ -121,7 +121,34 @@ const strings = {
         swapNoReplacement: (targetSpotName) => `I couldn't find a good replacement for ${targetSpotName} right now — try a different category, or try again in a moment.`,
         swapSuccess: (targetSpotName, replacementName, dayNumber) => `Swapped ${targetSpotName} for ${replacementName} on day ${dayNumber}.`,
         reorderSuccess: (spotName, dayNumber) => `Reordered ${spotName} within day ${dayNumber}.`,
-        moveSuccess: (spotName, dayNumber) => `Moved ${spotName} to day ${dayNumber}.`
+        moveSuccess: (spotName, dayNumber) => `Moved ${spotName} to day ${dayNumber}.`,
+
+        // Token refresh (APIs/token.js) and the DS-Service chat proxy (APIs/dsservice.js)
+        missingRefreshToken: "Your session is missing its refresh token. Please log in again.",
+        refreshTokenInvalid: "Your session has expired. Please log in again.",
+        userNotFound: "Account not found.",
+        refreshTokenError: "Couldn't refresh your session. Please log in again.",
+        chatInvalidQuery: "Please type a question first.",
+        chatServiceError: "The travel assistant isn't available right now. Please try again in a moment.",
+
+        // Fallback itinerary (Services/fallbackItinerary.js)
+        fallbackDestination: "Your destination",
+
+        // Emails (Emails/*.js)
+        emailSignoff: "The Eazigo team",
+        emailVerifySubject: "Verify your Eazigo account",
+        emailVerifyHeading: (firstName) => `Welcome to Eazigo, ${firstName}!`,
+        emailVerifyBody: "Please confirm your email address to activate your account.",
+        emailVerifyLink: "Verify my email",
+        emailVerifyExpiry: "This link expires in 24 hours.",
+        emailWelcomeSubject: "Welcome to Eazigo",
+        emailWelcomeHeading: "Welcome to Eazigo",
+        emailWelcomeGreeting: (firstName, lastName) => `Dear ${firstName} ${lastName},`,
+        emailWelcomeBody: "Thanks for signing up. Your account is ready, so you can start planning your next trip.",
+        emailResetSubject: "Reset your Eazigo password",
+        emailResetBody: "Click the link below and follow the instructions to reset your password.",
+        emailResetLink: "Reset my password",
+        emailResetExpiry: "This link expires in 20 minutes."
     },
 
     zh: {
@@ -181,7 +208,7 @@ const strings = {
         pointNotOnMap: (label, name) => `${label}：“${name}”（地图上没找到这个地点，先按你输入的记下）。`,
         resolvedPointsThen: (summary, reply) => `${summary}如果不对，直接告诉我正确的地点。${reply}`,
         suggestedStay: (n, destination) => `${destination} 推荐住宿 #${n}`,
-        addressPending: "地址待补充——DS-Service 暂不可用",
+        addressPending: "地址待补充——暂时无法查询",
         accommodationSettleIntro: "现在来确定你的住宿吧——这里是一些在你实际游览区域附近的选项：",
         accommodationSettleOutro: "你想选哪一个？（也可以点击地图上的标记）",
         intakeGenericError: "处理时出了点问题，请重试。",
@@ -229,7 +256,31 @@ const strings = {
         swapNoReplacement: (targetSpotName) => `暂时没能为“${targetSpotName}”找到合适的替换地点——可以换个类别试试，或稍后再试。`,
         swapSuccess: (targetSpotName, replacementName, dayNumber) => `已将第 ${dayNumber} 天的“${targetSpotName}”替换为“${replacementName}”。`,
         reorderSuccess: (spotName, dayNumber) => `已调整“${spotName}”在第 ${dayNumber} 天的顺序。`,
-        moveSuccess: (spotName, dayNumber) => `已将“${spotName}”移动到第 ${dayNumber} 天。`
+        moveSuccess: (spotName, dayNumber) => `已将“${spotName}”移动到第 ${dayNumber} 天。`,
+
+        missingRefreshToken: "登录状态缺少刷新令牌，请重新登录。",
+        refreshTokenInvalid: "登录已过期，请重新登录。",
+        userNotFound: "未找到该账号。",
+        refreshTokenError: "无法刷新登录状态，请重新登录。",
+        chatInvalidQuery: "请先输入你的问题。",
+        chatServiceError: "旅行助手暂时无法使用，请稍后再试。",
+
+        fallbackDestination: "你的目的地",
+
+        emailSignoff: "Eazigo 团队",
+        emailVerifySubject: "请验证你的 Eazigo 账号",
+        emailVerifyHeading: (firstName) => `${firstName}，欢迎加入 Eazigo！`,
+        emailVerifyBody: "请确认你的邮箱地址以激活账号。",
+        emailVerifyLink: "验证我的邮箱",
+        emailVerifyExpiry: "此链接 24 小时内有效。",
+        emailWelcomeSubject: "欢迎加入 Eazigo",
+        emailWelcomeHeading: "欢迎加入 Eazigo",
+        emailWelcomeGreeting: (firstName) => `${firstName}，你好！`,
+        emailWelcomeBody: "感谢注册！你的账号已经可以使用，快去规划下一次旅行吧。",
+        emailResetSubject: "重置你的 Eazigo 密码",
+        emailResetBody: "请点击下面的链接，按提示重置密码。",
+        emailResetLink: "重置我的密码",
+        emailResetExpiry: "此链接 20 分钟内有效。"
     }
 };
 

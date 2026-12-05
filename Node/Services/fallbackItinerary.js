@@ -14,17 +14,27 @@
 // category matches DS-Service's SPOT_CATEGORIES vocabulary so the fallback
 // path exercises itineraryPlanner.js's category-balancing the same way real
 // sourced data does, instead of leaving every synthetic spot uncategorized.
+//
+// Every display field carries a Chinese counterpart (NameZh, StreetAddressZh,
+// DescriptionZh), the same shape DS-Service's bilingual spots have, so the
+// Itinerary page shows these placeholders in whichever language is active.
 const SPOT_TEMPLATES = [
-    { name: "Old Town Walking Tour", timeOfDay: "Morning", category: "historical" },
-    { name: "Signature Local Market", timeOfDay: "Morning", category: "shopping" },
-    { name: "Iconic Viewpoint", timeOfDay: "Afternoon", category: "landmark" },
-    { name: "Historic Landmark", timeOfDay: "Afternoon", category: "historical" },
-    { name: "Riverside Promenade", timeOfDay: "Afternoon", category: "park" },
-    { name: "Contemporary Art Museum", timeOfDay: "Afternoon", category: "museum" },
-    { name: "Botanical Garden", timeOfDay: "Morning", category: "park" },
-    { name: "Rooftop Sunset Bar", timeOfDay: "Evening", category: "nightlife" },
-    { name: "Traditional Cuisine Tasting", timeOfDay: "Evening", category: "food" }
+    { name: "Old Town Walking Tour", nameZh: "老城漫步", timeOfDay: "morning", category: "historical" },
+    { name: "Signature Local Market", nameZh: "特色本地市集", timeOfDay: "morning", category: "shopping" },
+    { name: "Iconic Viewpoint", nameZh: "标志性观景点", timeOfDay: "afternoon", category: "landmark" },
+    { name: "Historic Landmark", nameZh: "历史地标", timeOfDay: "afternoon", category: "historical" },
+    { name: "Riverside Promenade", nameZh: "滨水步道", timeOfDay: "afternoon", category: "park" },
+    { name: "Contemporary Art Museum", nameZh: "当代艺术馆", timeOfDay: "afternoon", category: "museum" },
+    { name: "Botanical Garden", nameZh: "植物园", timeOfDay: "morning", category: "park" },
+    { name: "Rooftop Sunset Bar", nameZh: "屋顶日落酒吧", timeOfDay: "evening", category: "nightlife" },
+    { name: "Traditional Cuisine Tasting", nameZh: "传统美食品鉴", timeOfDay: "evening", category: "food" }
 ];
+
+const TIME_OF_DAY = {
+    morning: { en: "Morning", zh: "上午" },
+    afternoon: { en: "Afternoon", zh: "下午" },
+    evening: { en: "Evening", zh: "晚上" }
+};
 
 const PLACEHOLDER_PHOTOS = ["hawaii", "kyoto", "ny", "shanghai"];
 
@@ -86,14 +96,17 @@ function generateFlatSpots(destination, count, anchor) {
         const template = SPOT_TEMPLATES[i % SPOT_TEMPLATES.length];
         return {
             Name: `${template.name} (${destination})`,
+            NameZh: `${template.nameZh}（${destination}）`,
             StreetAddress: "Address not yet available",
+            StreetAddressZh: "地址暂未提供",
             City: destination,
             StateOrProvince: "",
             Country: "",
             Latitude: jitter(baseLat, 0.08),
             Longitude: jitter(baseLng, 0.08),
             BestTimeToVisitInDay: {
-                Description: template.timeOfDay,
+                Description: TIME_OF_DAY[template.timeOfDay].en,
+                DescriptionZh: TIME_OF_DAY[template.timeOfDay].zh,
                 StartTime: null,
                 EndTime: null
             },
@@ -103,6 +116,7 @@ function generateFlatSpots(destination, count, anchor) {
             },
             AverageTimeSpent: {
                 Description: "A couple of hours",
+                DescriptionZh: "约两小时",
                 MinMinutes: 60,
                 MaxMinutes: 150
             },
@@ -123,9 +137,10 @@ function generateFlatSpots(destination, count, anchor) {
 }
 
 const { SPOTS_PER_DAY } = require('./itineraryPlanner');
+const { t } = require('../Utils/i18n');
 
-function generateFallbackItinerary(tripBrief) {
-    const destination = tripBrief.destination || "Your Destination";
+function generateFallbackItinerary(tripBrief, lang) {
+    const destination = tripBrief.destination || t(lang, 'fallbackDestination');
     const duration = Math.max(1, Math.min(14, Number(tripBrief.duration) || 3));
 
     const anchor = resolveAnchorLocation(tripBrief, destination);

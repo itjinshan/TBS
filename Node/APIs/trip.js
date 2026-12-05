@@ -260,7 +260,7 @@ function pickFromList(list, message) {
 }
 
 function fallbackSuggestions(tripBrief, lang) {
-    var destination = tripBrief.destination || 'your destination';
+    var destination = tripBrief.destination || t(lang, 'fallbackDestination');
     return [
         { Name: t(lang, 'suggestedStay', 1, destination), Address: t(lang, 'addressPending'), Latitude: null, Longitude: null },
         { Name: t(lang, 'suggestedStay', 2, destination), Address: t(lang, 'addressPending'), Latitude: null, Longitude: null }
@@ -563,7 +563,7 @@ router.post('/generate', function (req, res) {
     spotSourcing.sourceSpots(tripBrief.destination, minSpots)
         .then(function (spots) {
             if (!spots.length) {
-                return res.json(generateFallbackItinerary(tripBrief));
+                return res.json(generateFallbackItinerary(tripBrief, req.lang));
             }
             return arrangeIntoDays(spots, duration, tripBrief.accommodation, tripBrief.pace, tripBrief.transportMode, tripBrief.arrivalPoint, tripBrief.departurePoint)
                 .then(function (days) {
@@ -583,7 +583,7 @@ router.post('/generate', function (req, res) {
         })
         .catch(function (err) {
             console.error('Real itinerary generation failed, falling back:', err.message);
-            res.json(generateFallbackItinerary(tripBrief));
+            res.json(generateFallbackItinerary(tripBrief, req.lang));
         });
 });
 
