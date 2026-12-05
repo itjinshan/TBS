@@ -144,6 +144,14 @@ Actual defects — existing behavior is wrong, not just missing. Prioritized ahe
 
 Backlog items surfaced while working on other plans, deliberately kept out of the active plan's PR scope. Pick these up as their own future PRs.
 
+- **[Vision] Make the trip-intake chat conversational instead of a fixed questionnaire.** User feedback (2026-12-05): the intake feels mechanical. It walks a fixed stage machine (`STAGES` in `APIs/trip.js`), asking one field at a time in a set order. The goal is a natural conversation that picks up the traveler's intent and trip details as they come up: several facts in one message, follow-ups that react to what was said, and only asking what's still missing. Likely shape:
+  - one LLM call per turn, the same count as today's per-turn NLU extraction call
+  - the call gets the conversation so far, the current Trip Brief and the list of missing fields, and returns structured output: `{ reply, briefUpdates, intent }`
+  - the server validates `briefUpdates` against the existing field vocabulary
+  - the stage machine shrinks to a completeness check: what's missing, when it's ready to generate, and the accommodation/place lookups that still need Amap
+  - this also fits the refine chat's statelessness bug (Bugs, P2) and the chatbot travel-only filter
+
+  Bigger redesign; plan it as its own piece of work, with mocked-LLM conversation tests.
 - **[P2] Swap to a specific named place, not just a re-ranked one.** "把龙塔换成冰雪大世界" can't work even once the target is found: `replaceSpotInDay()` only takes a `replacementCategory` and swaps in the top-ranked spot from the sourced pool. It can't target a place the traveler names, which may not be in the pool at all. Needs:
   - a `replacementName` field in DS-Service's `/nlu/extract` vocabulary (keep its API Contract in sync)
   - a lookup of the named place: the sourced pool first, then `amapPlaces.searchPlaces()` (or Google Places for overseas) to build a spot
