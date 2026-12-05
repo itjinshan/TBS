@@ -17,6 +17,7 @@ import { dayColor } from './dayColors';
 import { DndContext, useDroppable, useSensor, useSensors, PointerSensor, closestCenter, pointerWithin } from '@dnd-kit/core';
 import { SortableContext, useSortable, arrayMove, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import destinationLabel from '../../i18n/destinationLabel';
 import './Itinerary.css';
 // fallback photos, keyed by the placeholder `Photo` value the backend
 // assigns when a real per-spot photo lookup (Services/spotPhotos.js) found
@@ -674,7 +675,7 @@ const Itinerary = ({ auth }) => {
       <div className="left-panel" style={{ width: `${splitRatio}%` }}>
         <div className="day-list">
           <div className="destination-header">
-            <h2 className="destination-heading">{itinerary.destination}</h2>
+            <h2 className="destination-heading">{destinationLabel(itinerary, i18n.resolvedLanguage)}</h2>
             {auth?.isAuthenticated && (
               <span className="save-status">
                 {isSavingTrip

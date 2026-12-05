@@ -29,12 +29,26 @@ function isPresent(value) {
 //
 // Unlike the old synchronous regex functions, these return Promises.
 
+// Resolves to `{ destination, destinationNames }` (or undefined when no
+// destination was found). `destination` is the name as the traveler wrote
+// it; `destinationNames` is `{ en, zh }`, the standard name in each UI
+// language from the same LLM call, so the destination can be shown in
+// whichever language is active (see CLAUDE.md, language parity). It's null
+// when the LLM didn't give both, and always on the regex fallback; callers
+// then show `destination` as typed.
 function extractDestination(message) {
-    return callExtract(message, ['destination']).then(function (extracted) {
-        return isPresent(extracted.destination) ? extracted.destination : undefined;
+    return callExtract(message, ['destination', 'destinationEn', 'destinationZh']).then(function (extracted) {
+        if (!isPresent(extracted.destination)) return undefined;
+        var hasNames = typeof extracted.destinationEn === 'string' && extracted.destinationEn.trim()
+            && typeof extracted.destinationZh === 'string' && extracted.destinationZh.trim();
+        return {
+            destination: extracted.destination,
+            destinationNames: hasNames ? { en: extracted.destinationEn.trim(), zh: extracted.destinationZh.trim() } : null
+        };
     }).catch(function (err) {
         console.error('NLU destination extraction failed, falling back to regex:', err.message);
-        return ruleBasedExtraction.extractDestination(message);
+        var destination = ruleBasedExtraction.extractDestination(message);
+        return destination ? { destination: destination, destinationNames: null } : undefined;
     });
 }
 

@@ -10,7 +10,14 @@ import {
 } from './tripAction';
 import { UPDATE_ITINERARY } from './types';
 
-jest.mock('axios', () => ({ post: jest.fn(), put: jest.fn(), get: jest.fn() }));
+// `defaults` and a resolving `get` are there for i18n/index.js, which sets
+// the Accept-Language header and looks up GET /region when it loads.
+jest.mock('axios', () => ({
+  post: jest.fn(),
+  put: jest.fn(),
+  get: jest.fn(() => Promise.resolve({ data: {} })),
+  defaults: { headers: { common: {} } }
+}));
 
 const authReducer = (state = { isAuthenticated: false }, action) =>
   action.type === 'TEST_SET_AUTH' ? { isAuthenticated: action.payload } : state;

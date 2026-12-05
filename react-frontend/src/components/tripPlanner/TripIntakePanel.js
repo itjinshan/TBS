@@ -7,6 +7,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { sendIntakeMessage, updateTripBriefField, generateItinerary } from '../../actions/tripAction';
 import AccommodationMap from './AccommodationMap';
 import { ENUM_OPTION_KEYS } from '../../i18n/enumOptionKeys';
+import destinationLabel from '../../i18n/destinationLabel';
 import './TripIntakePanel.css';
 
 const REQUIRED_FIELDS = ['destination', 'duration', 'startDate', 'numOfTravelers', 'budget', 'pace', 'transportMode', 'arrivalPoint', 'departurePoint'];
@@ -20,7 +21,7 @@ const REQUIRED_FIELDS = ['destination', 'duration', 'startDate', 'numOfTravelers
 const PLACE_POINT_FIELDS = ['arrivalPoint', 'departurePoint'];
 
 const TripIntakePanel = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
@@ -46,6 +47,7 @@ const TripIntakePanel = () => {
   const displayValue = (field) => {
     const value = tripBrief[field];
     if (PLACE_POINT_FIELDS.includes(field)) return value?.Name || t('intake.notSetYet');
+    if (field === 'destination') return destinationLabel(tripBrief, i18n.resolvedLanguage) || t('intake.notSetYet');
     if (!value) return t('intake.notSetYet');
     const optionKey = ENUM_OPTION_KEYS[field] && ENUM_OPTION_KEYS[field][value];
     return optionKey ? t(optionKey) : value;
@@ -102,6 +104,9 @@ const TripIntakePanel = () => {
       const value = field === 'duration' || field === 'numOfTravelers' ? parseInt(rawValue, 10) : rawValue;
       if (value !== undefined && !Number.isNaN(value)) {
         dispatch(updateTripBriefField(field, value));
+        // Names from intake describe the old destination; drop them so the
+        // chip shows the new one as typed.
+        if (field === 'destination') dispatch(updateTripBriefField('destinationNames', null));
       }
     }
     setEditingField(null);

@@ -78,10 +78,10 @@ Actual defects — existing behavior is wrong, not just missing. Prioritized ahe
   - **Scope:** frontend UI copy, backend-generated text (chat replies, errors, emails), and data shown to the user (destination, spot, address and accommodation names; Trip Brief values).
   - **Already seen in testing:**
     - ~~frontend literals, raw Trip Brief enum values, the refine chat's opening line, fallback error messages, the homepage sections~~ — fixed in the frontend-literals PR, which also added `src/i18n/translation.test.js` (en/zh key parity, every `t()`/`textKey` key exists)
-    - destination headings stay English ("Shanghai", "Lisbon")
+    - ~~destination headings stay English~~ (fixed in part 3)
     - spot names and addresses stay English when the `Zh` field is missing
     - Amap place names (arrival/departure points, hotels) are Chinese-only, so they show in Chinese in English mode
-    - the language default comes from the browser language (`i18n/index.js`, detection order `localStorage`, then `navigator`), not the IP region
+    - ~~the language default comes from the browser language, not the IP region~~ (fixed in part 3: an explicit switcher pick, else `GET /region`)
     - chat replies already shown stay in the language they arrived in after a switch (canned frontend lines use a `textKey` and do switch)
   - **Approach:**
     - Audit every component, action and reducer for literal strings.
@@ -90,7 +90,11 @@ Actual defects — existing behavior is wrong, not just missing. Prioritized ahe
     - For names (destination, spots, places), show the `Zh`/English counterpart for the active language. Where one is missing, have DS-Service source it, or for the destination string, normalize it to both languages at intake (overlaps the DB-first Chinese-name backlog item below).
     - Make the IP region the default for `i18next` when there's no saved pick.
     - ~~Add a check that fails when `en`/`zh` `translation.json` keys drift apart~~ (done: `src/i18n/translation.test.js`; wire it into CI with the tests/CI task).
-    - **Remaining PRs:** (2) backend: every `res.json`/`res.send` and email template through `t()`; (3) names (destination, spots, Amap places) in the active language, plus the IP-region default.
+    - ~~Backend text and emails~~ (done, part 2). ~~Destination names and the IP-region default~~ (done, part 3: `destinationNames` from intake's NLU call, `src/i18n/destinationLabel.js`, `src/i18n/index.js`).
+    - **Still open:**
+      - **Spots without Chinese fields:** 270 of 651 stored DS-Service spots (counted 2026-12-05) predate `SpotNameZh`/`StreetAddressZh`/`DescriptionZh` and show English in Chinese mode. Needs a one-time LLM backfill in DS-Service (about a dozen batched calls). **User decision (2026-12-05): leave stored data as is until every translation path is finished and tested, by Claude and then by the user; then run one backfill script covering all stored data at once (spots, saved trips' `DestinationNames`, anything else found missing). Don't write to the database for translations before that.**
+      - **Amap place names are Chinese-only** (Amap's search API has no language option), so arrival/departure points and Amap hotel candidates show Chinese in English mode, and DS-Service's suggested hotels have English names only. Proposed: have the NLU extraction that already parses each arrival/departure answer also return `arrivalPointEn`/`Zh` (as with the destination, no extra call), show that in English mode, and fill hotel names the same way when the hotel flow gets its search-and-pick-card redesign.
+      - Using `destinationNames.en` as the canonical city name for DS-Service's spot lookup would also fix the DB-first miss on Chinese destination strings (Backlog), saving LLM top-up calls; not done yet.
   - Supersedes the "Translate the homepage sections below the hero" backlog item below.
 - **[P1] Forgot-password is broken end to end.** Found 2026-12-05 during the backend language-parity pass, not yet reproduced live. In `APIs/auth.js`'s `PUT /forgot-password`:
   - it signs the reset token with `process.env.resetSecret`, but the env var is `RESETSECRET`, so `jwt.sign` throws and the request never answers
@@ -99,7 +103,11 @@ Actual defects — existing behavior is wrong, not just missing. Prioritized ahe
   - `PUT /reset-password` verifies with `RESETSECRET`, so fixing the sign side to match should be enough there
 
   Fix all three, pass `req.lang` to `forgotPasswordEmail`, and add a route test with the mail transport stubbed.
-- **[P1, budget] The global chatbot's `POST /dsservice` proxy is unauthenticated and uncapped.** Every message from the floating "Need help?" widget (`LLMChatBot.js`) is a real OpenRouter call through DS-Service's `/deepseek/plantrip`, with no login, rate limit or daily cap, and the route's own comment says "only for testing purpose". Decide in the LLM budget-caps task whether to remove the widget, require login, or rate-limit it, before any public deploy.
+- **[P1, budget] The global "Need help?" chatbot: cap guests, keep history, stay on topic.** `POST /dsservice` (the floating `LLMChatBot.js` widget) is unauthenticated and uncapped today: every message is a real OpenRouter call through DS-Service's `/deepseek/plantrip`. Requirements from the user (2026-12-05):
+  - **Guest cap:** a logged-out visitor gets about 3 to 5 messages per day, enforced on the server (per IP, plus a client-side counter for the UI), then must log in to continue. The cut-off reply asks them to log in, in the active language.
+  - **History survives login:** the guest's conversation so far carries over into their account once they log in (same pattern as `claimGuestTrip` for trips), and stays available on later visits.
+  - **Travel-only:** off-topic questions (not about travel) get a polite refusal instead of an answer. Needs a filtering step before the LLM call. Prefer a cheap classifier (or a system prompt that refuses, so it costs no extra call) over a second LLM call per message.
+  - Do the cap before any public deploy. The topic filter can follow later ("not right now, but at some point").
 - **[P2, unconfirmed] A bare city name as the arrival/departure answer may get the same question asked again.** Seen once on 2026-12-02 (Harbin trip, departure answered "延吉"), alongside the now-fixed wrong-airport bug. Likely cause: the NLU extraction returns `departurePoint: null` for a city with no specific place, so `nextOtherPrefQuestion` asks again without saying why. Needs a real DS-Service NLU call to confirm. If confirmed, either take the city itself as the point or reply asking for the airport or station in that city.
 - **[P2] The refine chat ignores an edit request at the yes/no step and forgets earlier turns.** Reported 2026-12-02: "我想去冰雪大世界" as the first reply was re-asked as a yes/no question.
   - Cause 1: `REFINE_STAGES.CONFIRM` only accepts yes/no via `extractYesNo`. An edit instruction should count as "yes" and go straight to the EDITING handling.

@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { updateProfile } from '../../actions/authAction';
 import { getMyTrips, loadTripById } from '../../actions/tripAction';
+import destinationLabel from '../../i18n/destinationLabel';
 import './ProfilePage.css';
 
 const initials = (user) => `${user?.FirstName?.[0] || ''}${user?.LastName?.[0] || ''}`.toUpperCase();
@@ -12,13 +13,13 @@ const initials = (user) => `${user?.FirstName?.[0] || ''}${user?.LastName?.[0] |
 // save time (Node/APIs/trip.js's POST /trip, via Services/spotPhotos.js —
 // see DB_Trip.js's CoverPhoto), otherwise the same gradient/initial
 // placeholder every card used to show.
-const TripCardCover = ({ trip }) => (
+const TripCardCover = ({ trip, lang }) => (
   trip.coverPhoto
-    ? <img className="trip-card-cover-photo" src={trip.coverPhoto} alt={trip.destination} />
-    : <div className="trip-card-cover" aria-hidden="true">{trip.destination?.[0] || '?'}</div>
+    ? <img className="trip-card-cover-photo" src={trip.coverPhoto} alt={destinationLabel(trip, lang)} />
+    : <div className="trip-card-cover" aria-hidden="true">{destinationLabel(trip, lang)[0] || '?'}</div>
 );
 
-const TripCardGrid = ({ trips, loadingTripId, onTripClick, t }) => (
+const TripCardGrid = ({ trips, loadingTripId, onTripClick, t, lang }) => (
   <div className="trip-card-grid">
     {trips.map((trip) => (
       <div
@@ -26,9 +27,9 @@ const TripCardGrid = ({ trips, loadingTripId, onTripClick, t }) => (
         className={`trip-card${loadingTripId === trip.id ? ' trip-card-loading' : ''}`}
         onClick={() => onTripClick(trip.id)}
       >
-        <TripCardCover trip={trip} />
+        <TripCardCover trip={trip} lang={lang} />
         <div className="trip-card-body">
-          <div className="trip-card-destination">{trip.destination}</div>
+          <div className="trip-card-destination">{destinationLabel(trip, lang)}</div>
           <div className="trip-card-meta">
             {trip.startDate ? new Date(trip.startDate).toLocaleDateString() : t('profile.trips.noDate')}
             {' · '}
@@ -47,7 +48,7 @@ const TripCardGrid = ({ trips, loadingTripId, onTripClick, t }) => (
 // upcoming and past trips as their own card-grid sections; the same split
 // also drives the denser table on /history (HistoryPage.js).
 const ProfilePage = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { isAuthenticated, user } = useSelector((state) => state.auth);
@@ -175,14 +176,14 @@ const ProfilePage = () => {
           <>
             <h3 className="profile-subheading">{t('profile.trips.upcoming')}</h3>
             {myTrips.upcoming.length ? (
-              <TripCardGrid trips={myTrips.upcoming} loadingTripId={loadingTripId} onTripClick={handleTripClick} t={t} />
+              <TripCardGrid trips={myTrips.upcoming} loadingTripId={loadingTripId} onTripClick={handleTripClick} t={t} lang={i18n.resolvedLanguage} />
             ) : (
               <p className="profile-empty-list">{t('profile.trips.noUpcoming')}</p>
             )}
 
             <h3 className="profile-subheading">{t('profile.trips.past')}</h3>
             {myTrips.past.length ? (
-              <TripCardGrid trips={myTrips.past} loadingTripId={loadingTripId} onTripClick={handleTripClick} t={t} />
+              <TripCardGrid trips={myTrips.past} loadingTripId={loadingTripId} onTripClick={handleTripClick} t={t} lang={i18n.resolvedLanguage} />
             ) : (
               <p className="profile-empty-list">{t('profile.trips.noPast')}</p>
             )}
