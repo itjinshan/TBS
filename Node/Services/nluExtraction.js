@@ -61,7 +61,7 @@ function extractDestination(message) {
 // the initial freeform trip description) keep today's blind-extraction
 // behavior.
 function extractOtherPrefs(message, context) {
-    return callExtract(message, ['duration', 'startDate', 'numOfTravelers', 'budget', 'pace', 'transportMode', 'arrivalPoint', 'departurePoint'], context).then(function (extracted) {
+    return callExtract(message, ['duration', 'startDate', 'numOfTravelers', 'budget', 'pace', 'transportMode', 'arrivalPoint', 'arrivalPointEn', 'departurePoint', 'departurePointEn'], context).then(function (extracted) {
         var result = {};
         if (isPresent(extracted.duration)) result.duration = extracted.duration;
         if (isPresent(extracted.startDate)) result.startDate = extracted.startDate;
@@ -71,6 +71,12 @@ function extractOtherPrefs(message, context) {
         if (isPresent(extracted.transportMode)) result.transportMode = extracted.transportMode;
         if (isPresent(extracted.arrivalPoint)) result.arrivalPoint = extracted.arrivalPoint;
         if (isPresent(extracted.departurePoint)) result.departurePoint = extracted.departurePoint;
+        // English names for those places, from the same call: Amap resolves
+        // the place itself but only knows its Chinese name (see
+        // Services/placeNames.js). Consumed by trip.js's
+        // resolvePlacePointFields, never stored on the trip brief.
+        if (isPresent(extracted.arrivalPointEn)) result.arrivalPointEn = extracted.arrivalPointEn;
+        if (isPresent(extracted.departurePointEn)) result.departurePointEn = extracted.departurePointEn;
         return result;
     }).catch(function (err) {
         console.error('NLU preference extraction failed, falling back to regex:', err.message);

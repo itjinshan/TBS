@@ -282,15 +282,15 @@ function fetchRoutePath(origin, destination, transportMode, city) {
 // APIs/trip.js's fallbackSuggestions()) aren't plottable; same "leave it
 // out of the map, not the chat list" pattern buildRoute() already uses for
 // unverified route bookends server-side.
-function accommodationCandidatesToMarkers(candidates) {
+function accommodationCandidatesToMarkers(candidates, isZh) {
   return (candidates || [])
     .filter((c) => typeof c.Latitude === 'number' && typeof c.Longitude === 'number')
     .map((c) => ({
       id: `accommodation-${c.Name}`,
       type: 'accommodation-candidate',
       position: [c.Longitude, c.Latitude],
-      title: c.Name,
-      content: c.Address,
+      title: localized(isZh, c.NameZh, c.Name),
+      content: localized(isZh, c.AddressZh, c.Address),
       raw: c
     }));
 }
@@ -459,7 +459,7 @@ const Itinerary = ({ auth }) => {
     const showCandidates = refinementStage === 'pick_accommodation';
     setMarkers([
       ...routeToMarkers(itinerary, isZh),
-      ...(showCandidates ? accommodationCandidatesToMarkers(accommodationCandidates) : [])
+      ...(showCandidates ? accommodationCandidatesToMarkers(accommodationCandidates, isZh) : [])
     ]);
   }, [itinerary, refinementStage, accommodationCandidates, isZh]);
 
@@ -528,7 +528,7 @@ const Itinerary = ({ auth }) => {
         // AccommodationMap.js's onSelect for the intake-flow equivalent of
         // this interaction).
         onClick: isAccommodationCandidate
-          ? () => dispatch(sendRefinementMessage(markerData.raw.Name))
+          ? () => dispatch(sendRefinementMessage(markerData.title))
           : undefined
       });
 
@@ -693,7 +693,7 @@ const Itinerary = ({ auth }) => {
               <span className="waypoint-icon" aria-hidden="true">✈️</span>
               <div className="waypoint-info">
                 <span className="waypoint-label">{t('itinerary.arrivingVia')}</span>
-                <span className="waypoint-name">{itinerary.arrivalPoint.Name}</span>
+                <span className="waypoint-name">{localized(isZh, itinerary.arrivalPoint.NameZh, itinerary.arrivalPoint.Name)}</span>
               </div>
             </div>
           )}
@@ -774,7 +774,7 @@ const Itinerary = ({ auth }) => {
               <span className="waypoint-icon" aria-hidden="true">🛫</span>
               <div className="waypoint-info">
                 <span className="waypoint-label">{t('itinerary.departingFrom')}</span>
-                <span className="waypoint-name">{itinerary.departurePoint.Name}</span>
+                <span className="waypoint-name">{localized(isZh, itinerary.departurePoint.NameZh, itinerary.departurePoint.Name)}</span>
               </div>
             </div>
           )}

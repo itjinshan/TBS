@@ -8,6 +8,7 @@ import { sendIntakeMessage, updateTripBriefField, generateItinerary } from '../.
 import AccommodationMap from './AccommodationMap';
 import { ENUM_OPTION_KEYS } from '../../i18n/enumOptionKeys';
 import destinationLabel from '../../i18n/destinationLabel';
+import { placeLabel } from '../../i18n/placeLabel';
 import './TripIntakePanel.css';
 
 const REQUIRED_FIELDS = ['destination', 'duration', 'startDate', 'numOfTravelers', 'budget', 'pace', 'transportMode', 'arrivalPoint', 'departurePoint'];
@@ -46,7 +47,7 @@ const TripIntakePanel = () => {
   // labels as the edit dropdowns below, never as the raw value.
   const displayValue = (field) => {
     const value = tripBrief[field];
-    if (PLACE_POINT_FIELDS.includes(field)) return value?.Name || t('intake.notSetYet');
+    if (PLACE_POINT_FIELDS.includes(field)) return placeLabel(value, i18n.resolvedLanguage) || t('intake.notSetYet');
     if (field === 'destination') return destinationLabel(tripBrief, i18n.resolvedLanguage) || t('intake.notSetYet');
     if (!value) return t('intake.notSetYet');
     const optionKey = ENUM_OPTION_KEYS[field] && ENUM_OPTION_KEYS[field][value];
@@ -125,8 +126,9 @@ const TripIntakePanel = () => {
   // this) doesn't rebuild markers on every keystroke-driven re-render.
   const handleLocationSelect = useCallback((location) => {
     if (isGenerating) return;
-    dispatch(sendIntakeMessage(location.Name));
-  }, [dispatch, isGenerating]);
+    // The name as the traveler sees it; the backend matches either language.
+    dispatch(sendIntakeMessage(placeLabel(location, i18n.resolvedLanguage)));
+  }, [dispatch, isGenerating, i18n.resolvedLanguage]);
 
   return (
     <div className={`trip-intake ${isOpen ? 'open' : ''} ${showMap ? 'with-map' : ''}`}>

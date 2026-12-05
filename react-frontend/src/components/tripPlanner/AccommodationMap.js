@@ -5,6 +5,7 @@ import useUserRegion from '../../hooks/useUserRegion';
 import { pickMapProvider } from '../../maps/pickMapProvider';
 import { isChinaDestination } from '../../maps/destination';
 import { isGoogleMapsConfigured } from '../../maps/loadGoogleMaps';
+import { placeLabel, placeAddress } from '../../i18n/placeLabel';
 import './AccommodationMap.css';
 
 const MAP_CONTAINER_ID = 'accommodation-map-container';
@@ -16,7 +17,8 @@ const MAP_CONTAINER_ID = 'accommodation-map-container';
 // the Itinerary map (see maps/pickMapProvider.js) — candidates carry only a
 // position, so that's what decides whether the destination is in China.
 const AccommodationMap = ({ locations, onSelect }) => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const lang = i18n.resolvedLanguage;
   const markersRef = useRef([]);
 
   const validLocations = useMemo(
@@ -50,8 +52,8 @@ const AccommodationMap = ({ locations, onSelect }) => {
     validLocations.forEach((loc) => {
       markersRef.current.push(mapView.addMarker({
         position: [loc.Longitude, loc.Latitude],
-        title: loc.Name,
-        popupHtml: `<div style="padding: 5px;"><h4 style="margin: 0 0 5px 0;">${loc.Name}</h4><p style="margin: 0;">${loc.Address || ''}</p></div>`,
+        title: placeLabel(loc, lang),
+        popupHtml: `<div style="padding: 5px;"><h4 style="margin: 0 0 5px 0;">${placeLabel(loc, lang)}</h4><p style="margin: 0;">${placeAddress(loc, lang)}</p></div>`,
         onClick: () => onSelect(loc)
       }));
     });
@@ -61,7 +63,7 @@ const AccommodationMap = ({ locations, onSelect }) => {
     } else {
       mapView.fitTo(markersRef.current);
     }
-  }, [mapView, validLocations, onSelect]);
+  }, [mapView, validLocations, onSelect, lang]);
 
   if (provider === 'none') {
     return (
