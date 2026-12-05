@@ -9,6 +9,7 @@ var { generateFallbackItinerary } = require('../Services/fallbackItinerary');
 var {
     arrangeIntoDays,
     replaceSpotInDay,
+    inferDayNumberForSpot,
     applyAccommodation,
     sortAccommodationsByProximity,
     SPOTS_PER_DAY,
@@ -684,10 +685,13 @@ router.post('/refine', function (req, res) {
             // operation "yes" up front would have led to.
             nluExtraction.extractSpotSwap(message, 'identifying which day, which existing spot, and what kind of replacement the traveler wants for their itinerary')
                 .then(function (swap) {
-                    if (!swap.dayNumber) {
+                    // No day given: if the named spot is unique across the
+                    // whole trip, that already says which day it's on.
+                    var dayNumber = swap.dayNumber || inferDayNumberForSpot(itinerary, swap.targetSpotHint);
+                    if (!dayNumber) {
                         return respond(t(req.lang, 'refineWhichDayWhatChange'), REFINE_STAGES.EDITING);
                     }
-                    return replaceSpotInDay(itinerary, swap.dayNumber, swap.targetSpotHint, swap.replacementCategory, req.lang)
+                    return replaceSpotInDay(itinerary, dayNumber, swap.targetSpotHint, swap.replacementCategory, req.lang)
                         .then(function (result) {
                             if (!result.ok) {
                                 return respond(result.reply, REFINE_STAGES.EDITING);

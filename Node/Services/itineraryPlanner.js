@@ -541,21 +541,94 @@ async function attachPhotos(spots) {
     }));
 }
 
-// Finds the spot in `daySpots` a free-text hint most likely refers to — an
-// exact/partial name match first (either direction, so "museum" matches
-// "National Museum of China" and vice versa), falling back to a category
-// match (hint "the museum" against Category "museum"). A day with exactly
-// one spot has no ambiguity to resolve even with no hint at all; otherwise
-// no match returns -1 rather than guessing.
+// A spot's name in the reply language — the Chinese UI shows `NameZh` on
+// every card, so a reply naming the English `Name` reads as a different
+// place. Falls back to `Name` when a spot has no Chinese name.
+function displayName(spot, lang) {
+    return (lang === 'zh' && spot.NameZh) ? spot.NameZh : spot.Name;
+}
+
+const ENGLISH_ORDINALS = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 };
+const CHINESE_DIGITS = { 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10 };
+
+// Reads a spot ordinal out of a hint — "第一个", "第2站", "最后一个", "the
+// first one", "2nd", "the last one" — as a 1-based position, or -1 for
+// "last". Returns null when there's none. Day ordinals ("第一天", "the
+// first day") are deliberately not read as spot ordinals: the day comes in
+// separately as `dayNumber`, but the hint can still repeat it.
+function parseSpotOrdinal(hint) {
+    const zh = hint.match(/第\s*([一二两三四五六七八九十]|\d+)\s*(个|站|处|家|座)/);
+    if (zh) return CHINESE_DIGITS[zh[1]] || Number(zh[1]);
+    if (/最后/.test(hint)) return -1;
+
+    const lowerHint = hint.toLowerCase();
+    const en = lowerHint.match(/\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|last|\d+(?:st|nd|rd|th))\b(?!\s+day)/);
+    if (!en) return null;
+    if (en[1] === 'last') return -1;
+    return ENGLISH_ORDINALS[en[1]] || parseInt(en[1], 10);
+}
+
+// Picks the `ordinal`th entry of `list` (1-based, -1 for the last one), or
+// undefined when it's out of range.
+function pickByOrdinal(list, ordinal) {
+    if (ordinal === -1) return list[list.length - 1];
+    return ordinal >= 1 ? list[ordinal - 1] : undefined;
+}
+
+// Whether a free-text hint names this spot, in either language and either
+// direction ("museum" matches "National Museum of China", and "第一天的龙塔"
+// matches 龙塔). Checks `NameZh` as well as `Name`: the Chinese UI only
+// shows `NameZh`, so a traveler copying a name off a card types that one.
+function hintMatchesSpotName(spot, lowerHint) {
+    return [spot.Name, spot.NameZh].some((name) => {
+        if (!name) return false;
+        const lowerName = name.toLowerCase();
+        return lowerName.includes(lowerHint) || lowerHint.includes(lowerName);
+    });
+}
+
+// Finds the spot in `daySpots` a free-text hint most likely refers to:
+//   1. a name match (see hintMatchesSpotName) — when several spots match,
+//      an ordinal in the hint picks among them ("the second museum"),
+//      otherwise the first match wins;
+//   2. an ordinal alone picks by position in the day ("第一个", "the last
+//      one");
+//   3. a category match (hint "the museum" against Category "museum").
+// A day with exactly one spot has no ambiguity to resolve even with no hint
+// at all; otherwise no match returns -1 rather than guessing.
 function findTargetSpotIndex(daySpots, hint) {
     if (!hint) return daySpots.length === 1 ? 0 : -1;
     const lowerHint = hint.toLowerCase();
-    const byName = daySpots.findIndex((s) => {
-        const lowerName = s.Name.toLowerCase();
-        return lowerName.includes(lowerHint) || lowerHint.includes(lowerName);
-    });
-    if (byName !== -1) return byName;
+    const ordinal = parseSpotOrdinal(hint);
+
+    const nameMatches = daySpots
+        .map((s, i) => (hintMatchesSpotName(s, lowerHint) ? i : -1))
+        .filter((i) => i !== -1);
+    if (nameMatches.length) {
+        const picked = ordinal === null ? undefined : pickByOrdinal(nameMatches, ordinal);
+        return picked === undefined ? nameMatches[0] : picked;
+    }
+
+    if (ordinal !== null) {
+        const picked = pickByOrdinal(daySpots.map((s, i) => i), ordinal);
+        if (picked !== undefined) return picked;
+    }
+
     return daySpots.findIndex((s) => s.Category && lowerHint.includes(s.Category.toLowerCase()));
+}
+
+// The day a hint's spot is on, for an edit request that names a spot but
+// no day ("把龙塔换成别的"). Only answers when exactly one spot in the whole
+// trip matches by name — an ordinal or a category ("the museum") means
+// nothing without a day, and two matching spots would be a guess — so the
+// caller asks which day instead whenever this returns null.
+function inferDayNumberForSpot(itinerary, hint) {
+    if (!hint) return null;
+    const lowerHint = hint.toLowerCase();
+    const matchingDays = (itinerary.days || []).flatMap((d) =>
+        d.Spots.filter((s) => hintMatchesSpotName(s, lowerHint)).map(() => d.DayNumber)
+    );
+    return matchingDays.length === 1 ? matchingDays[0] : null;
 }
 
 // Single-spot convenience wrapper over rankReplacementCandidates/
@@ -630,12 +703,12 @@ async function replaceSpotInDay(itinerary, dayNumber, targetSpotHint, replacemen
 
     const [replacement] = await findReplacementSpots(itinerary.destination, usedNames, scoringTarget, 1);
     if (!replacement) {
-        return { ok: false, reply: t(lang, 'swapNoReplacement', targetSpot.Name) };
+        return { ok: false, reply: t(lang, 'swapNoReplacement', displayName(targetSpot, lang)) };
     }
 
     return {
         ok: true,
-        reply: t(lang, 'swapSuccess', targetSpot.Name, replacement.Name, dayNumber),
+        reply: t(lang, 'swapSuccess', displayName(targetSpot, lang), displayName(replacement, lang), dayNumber),
         itinerary: spliceSpotReplacement(itinerary, dayIndex, spotIndex, replacement)
     };
 }
@@ -664,7 +737,7 @@ function applyChosenReplacement(itinerary, dayNumber, targetSpotName, replacemen
     const targetSpot = day.Spots[spotIndex];
     return {
         ok: true,
-        reply: t(lang, 'swapSuccess', targetSpot.Name, replacement.Name, dayNumber),
+        reply: t(lang, 'swapSuccess', displayName(targetSpot, lang), displayName(replacement, lang), dayNumber),
         itinerary: spliceSpotReplacement(itinerary, dayIndex, spotIndex, replacement)
     };
 }
@@ -734,7 +807,7 @@ function moveSpot(itinerary, sourceDayNumber, spotName, destDayNumber, destIndex
 
     return {
         ok: true,
-        reply: t(lang, sourceDayNumber === destDayNumber ? 'reorderSuccess' : 'moveSuccess', movedSpot.Name, destDayNumber),
+        reply: t(lang, sourceDayNumber === destDayNumber ? 'reorderSuccess' : 'moveSuccess', displayName(movedSpot, lang), destDayNumber),
         itinerary: Object.assign({}, itinerary, { days: newDays })
     };
 }
@@ -769,6 +842,8 @@ function applyAccommodation(itinerary, accommodation) {
 module.exports = {
     arrangeIntoDays,
     replaceSpotInDay,
+    findTargetSpotIndex,
+    inferDayNumberForSpot,
     applyAccommodation,
     sortAccommodationsByProximity,
     SPOTS_PER_DAY,
