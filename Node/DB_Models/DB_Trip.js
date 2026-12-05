@@ -48,9 +48,12 @@ const SpotSchema = new Schema({
 // unverified fallback with null Lat/Lng — see Services/amapPlaces.js and
 // APIs/trip.js's lookupPlaceCandidates). Used for the trip-level
 // ArrivalPoint/DeparturePoint below.
+// NameZh/AddressZh: the Chinese name/address (see Services/placeNames.js).
 const PlacePointSchema = new Schema({
     Name: { type: String },
+    NameZh: { type: String },
     Address: { type: String },
+    AddressZh: { type: String },
     Latitude: { type: Number },
     Longitude: { type: Number }
 }, { _id: false });
@@ -85,7 +88,9 @@ const DaySchema = new Schema({
 // a trip before accommodation is ever asked about.
 const AccommodationSchema = new Schema({
     Name: { type: String },
+    NameZh: { type: String },
     Address: { type: String },
+    AddressZh: { type: String },
     Latitude: { type: Number },
     Longitude: { type: Number },
     Source: { type: String, enum: ['user-provided', 'suggested'] }

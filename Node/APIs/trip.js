@@ -21,6 +21,7 @@ var {
 } = require('../Services/itineraryPlanner');
 var spotSourcing = require('../Services/spotSourcing');
 var nluExtraction = require('../Services/nluExtraction');
+var placeNames = require('../Services/placeNames');
 var amapPlaces = require('../Services/amapPlaces');
 var amapRouting = require('../Services/amapRouting');
 var spotPhotos = require('../Services/spotPhotos');
@@ -164,9 +165,11 @@ function pickBestCandidate(query, candidates) {
 // city, and a city-limited search for "延吉机场" on a Harbin trip used to
 // return Harbin's airport without any sign it was the wrong place (see
 // describeResolvedPoints below for how the result is shown back).
-function resolvePlacePoint(name, city, lang) {
+// `nameEn` (the place's English name from the NLU call) makes the result
+// bilingual; see Services/placeNames.js.
+function resolvePlacePoint(name, city, lang, nameEn) {
     return lookupPlaceCandidates(name, city, lang, { cityLimit: false }).then(function (candidates) {
-        return pickBestCandidate(name, candidates);
+        return placeNames.bilingualPlace(pickBestCandidate(name, candidates), nameEn);
     });
 }
 
@@ -178,10 +181,11 @@ function resolvePlacePoint(name, city, lang) {
 // concrete for Amap to search on. Guards the resolvePlacePointFields
 // short-circuit below (see CLAUDE.md Bugs: "same airport" fuzzy-matched to
 // an unrelated restaurant instead of being recognized as the arrival point).
-function isSamePlaceAnswer(departureText, arrivalName) {
+function isSamePlaceAnswer(departureText, arrivalPoint) {
     var normalized = departureText.trim().toLowerCase();
-    if (arrivalName && normalized === arrivalName.trim().toLowerCase()) return true;
-    return /^(the )?same( (place|airport|station|spot|one|point))?$/.test(normalized);
+    if (placeNames.matchesPlaceName(arrivalPoint, departureText)) return true;
+    return /^(the )?same( (place|airport|station|spot|one|point))?$/.test(normalized)
+        || /^(还是|也是)?(同一个|一样的?|相同的?|同样的?)(机场|车站|火车站|高铁站|地方|地点)?$/.test(normalized);
 }
 
 // nluExtraction.extractOtherPrefs returns arrivalPoint/departurePoint (if
@@ -201,15 +205,19 @@ function resolvePlacePointFields(otherPrefFields, destination, existingArrivalPo
     var resolutions = ['arrivalPoint', 'departurePoint']
         .filter(function (field) { return typeof otherPrefFields[field] === 'string' && otherPrefFields[field].trim(); })
         .map(function (field) {
-            if (field === 'departurePoint' && existingArrivalPoint && isSamePlaceAnswer(otherPrefFields[field], existingArrivalPoint.Name)) {
+            if (field === 'departurePoint' && existingArrivalPoint && isSamePlaceAnswer(otherPrefFields[field], existingArrivalPoint)) {
                 otherPrefFields[field] = existingArrivalPoint;
                 return Promise.resolve();
             }
-            return resolvePlacePoint(otherPrefFields[field], destination, lang).then(function (point) {
+            return resolvePlacePoint(otherPrefFields[field], destination, lang, otherPrefFields[field + 'En']).then(function (point) {
                 otherPrefFields[field] = point;
             });
         });
-    return Promise.all(resolutions).then(function () { return otherPrefFields; });
+    return Promise.all(resolutions).then(function () {
+        delete otherPrefFields.arrivalPointEn;
+        delete otherPrefFields.departurePointEn;
+        return otherPrefFields;
+    });
 }
 
 // One line per arrival/departure point resolved this turn, saying what it
@@ -223,7 +231,7 @@ function describeResolvedPoints(otherPrefFields, lang) {
         .map(function (field) {
             var point = otherPrefFields[field];
             var key = typeof point.Latitude === 'number' ? 'pointResolved' : 'pointNotOnMap';
-            return t(lang, key, t(lang, field === 'arrivalPoint' ? 'arrivalPointLabel' : 'departurePointLabel'), point.Name);
+            return t(lang, key, t(lang, field === 'arrivalPoint' ? 'arrivalPointLabel' : 'departurePointLabel'), placeNames.placeLabel(point, lang));
         })
         .join(' ');
 }
@@ -256,7 +264,9 @@ function pickFromList(list, message) {
     var lowerText = text.toLowerCase();
     var byPosition = list[parseInt(text, 10) - 1];
     if (byPosition) return byPosition;
-    return list.find(function (item) { return lowerText.includes(item.Name.toLowerCase()); });
+    return list.find(function (item) {
+        return [item.Name, item.NameZh].some(function (name) { return name && lowerText.includes(name.toLowerCase()); });
+    });
 }
 
 // The destination's name in the reply language: `destinationNames[lang]`
@@ -298,7 +308,7 @@ function suggestAccommodations(tripBrief, lang) {
             return fallbackSuggestions(tripBrief, lang);
         }
         return accommodations.map(function (a) {
-            return { Name: a.Name, Address: a.Address, Latitude: a.Latitude, Longitude: a.Longitude };
+            return { Name: a.Name, NameZh: a.NameZh, Address: a.Address, AddressZh: a.AddressZh, Latitude: a.Latitude, Longitude: a.Longitude };
         });
     }).catch(function (err) {
         console.error('Accommodation suggestion lookup failed:', err.message);
@@ -326,7 +336,7 @@ function settleAccommodation(itinerary, lang) {
         .then(function (candidates) {
             var sorted = sortAccommodationsByProximity(candidates, allSpots);
             var listing = sorted.map(function (c, i) {
-                return (i + 1) + '. ' + c.Name + '\n' + c.Address;
+                return (i + 1) + '. ' + placeNames.placeLabel(c, lang) + '\n' + placeNames.placeAddress(c, lang);
             }).join('\n\n');
             var reply = t(lang, 'accommodationSettleIntro') + '\n\n' +
                 listing +
@@ -369,7 +379,10 @@ router.post('/intake', function (req, res) {
             ? suggestAccommodations({ destination: tripBrief.destination, budget: tripBrief.budget || 'mid-range' }, req.lang)
             : Promise.resolve(tripBrief.accommodationAlternatives || []);
 
-        Promise.all([lookupPlaceCandidates(query, tripBrief.destination, req.lang), alternativesPromise])
+        // Amap's matches only have Chinese names; one translation call
+        // gives them English names too (Services/placeNames.js).
+        var matchesPromise = lookupPlaceCandidates(query, tripBrief.destination, req.lang).then(placeNames.withEnglishNames);
+        Promise.all([matchesPromise, alternativesPromise])
             .then(function (results) {
                 var matches = results[0];
                 var alternatives = results[1];
@@ -378,7 +391,7 @@ router.post('/intake', function (req, res) {
                 var candidates = matches.concat(newAlternatives);
 
                 var listing = candidates.map(function (c, i) {
-                    return (i + 1) + '. ' + c.Name + '\n' + c.Address;
+                    return (i + 1) + '. ' + placeNames.placeLabel(c, req.lang) + '\n' + placeNames.placeAddress(c, req.lang);
                 }).join('\n\n');
                 var intro = matches.length > 1
                     ? t(req.lang, 'accommodationListingSimilar')
@@ -467,9 +480,9 @@ router.post('/intake', function (req, res) {
                 var extractedFields = { accommodation: Object.assign({}, picked, { Source: 'user-provided' }) };
                 var afterConfirm = nextOtherPrefQuestion(Object.assign({}, tripBrief, extractedFields), req.lang);
                 if (afterConfirm) {
-                    respond(extractedFields, t(req.lang, 'gotItThenQuestion', picked.Name, afterConfirm.question), STAGES.OTHER_PREFS);
+                    respond(extractedFields, t(req.lang, 'gotItThenQuestion', placeNames.placeLabel(picked, req.lang), afterConfirm.question), STAGES.OTHER_PREFS);
                 } else {
-                    respond(extractedFields, t(req.lang, 'gotItReadyNoQuestions', picked.Name), STAGES.READY);
+                    respond(extractedFields, t(req.lang, 'gotItReadyNoQuestions', placeNames.placeLabel(picked, req.lang)), STAGES.READY);
                 }
             } else {
                 searchAndPresent(message);
@@ -712,7 +725,7 @@ router.post('/refine', function (req, res) {
 
             var updatedItinerary = applyAccommodation(itinerary, Object.assign({}, picked, { Source: 'suggested' }));
             respond(
-                t(req.lang, 'refineGreatChoice', picked.Name),
+                t(req.lang, 'refineGreatChoice', placeNames.placeLabel(picked, req.lang)),
                 REFINE_STAGES.EDITING,
                 updatedItinerary
             );

@@ -93,6 +93,9 @@ Setup notes: the local backend sees every request as coming from 127.0.0.1, whic
 - **Trip editing (PRs #56, #57)**
   - [ ] on a Harbin trip in Chinese, "把龙塔换成别的" and "第一天的第一个换一个" each swap the right spot (real NLU call)
   - [ ] intake: answer the departure question with "延吉机场" on a Harbin trip; the reply repeats back 延吉朝阳川国际机场, not Harbin's airport (real Amap call)
+  - [ ] the same in English mode: the reply and the Trip Brief show the airport's English name (real NLU call), and the Itinerary's arrival/departure cards switch names with the language
+  - [ ] "I have a place" hotel search in English mode on a China trip: the listed hotels have English names (one real translation call), and picking one by number or by name works
+  - [ ] answering the departure question with "同一个机场" reuses the arrival airport
   - [ ] answering just "延吉" (a city, no airport): note whether the question gets asked again (the unconfirmed P2 below)
 - **Floating chatbot (guest cap and history)**
   - [ ] as a guest (private window), the 6th message of the day is replaced by the "log in to keep chatting" notice, with your unsent question left in the box
@@ -129,7 +132,7 @@ Actual defects — existing behavior is wrong, not just missing. Prioritized ahe
     - ~~Backend text and emails~~ (done, part 2). ~~Destination names and the IP-region default~~ (done, part 3: `destinationNames` from intake's NLU call, `src/i18n/destinationLabel.js`, `src/i18n/index.js`).
     - **Still open:**
       - **Spots without Chinese fields:** 270 of 651 stored DS-Service spots (counted 2026-12-05) predate `SpotNameZh`/`StreetAddressZh`/`DescriptionZh` and show English in Chinese mode. Needs a one-time LLM backfill in DS-Service (about a dozen batched calls). **User decision (2026-12-05): leave stored data as is until every translation path is finished and tested, by Claude and then by the user; then run one backfill script covering all stored data at once (spots, saved trips' `DestinationNames`, anything else found missing). Don't write to the database for translations before that.**
-      - **Amap place names are Chinese-only** (Amap's search API has no language option), so arrival/departure points and Amap hotel candidates show Chinese in English mode, and DS-Service's suggested hotels have English names only. Proposed: have the NLU extraction that already parses each arrival/departure answer also return `arrivalPointEn`/`Zh` (as with the destination, no extra call), show that in English mode, and fill hotel names the same way when the hotel flow gets its search-and-pick-card redesign.
+      - ~~**Amap place names are Chinese-only**~~ (fixed in the place-names PR: arrival/departure points get `arrivalPointEn`/`departurePointEn` from the NLU call that already parses the answer; Amap hotel results get English names from one batched DS-Service `/nlu/translate-names` call per search; DS-Service's sourced lodgings carry `NameZh`/`AddressZh` from the same sourcing call. Places now follow the spot convention: `Name`/`Address` English, `NameZh`/`AddressZh` Chinese, see `Node/Services/placeNames.js`.) Still English-only: Amap **addresses** in English mode (no English address source), and the 228 stored DS-Service lodgings without `NameZh` (backfill).
       - Using `destinationNames.en` as the canonical city name for DS-Service's spot lookup would also fix the DB-first miss on Chinese destination strings (Backlog), saving LLM top-up calls; not done yet.
   - Supersedes the "Translate the homepage sections below the hero" backlog item below.
 - **[P2] The floating chatbot should only answer travel questions.** Requested by the user on 2026-12-05 ("not right now, but at some point"). The guest cap and saved history from the same request are done (see `APIs/dsservice.js`). Off-topic questions should get a polite refusal in the active language. Prefer an instruction in the prompt `dsservice.js` already builds (no extra LLM call) over a separate classifier call; add a test with DS-Service stubbed that checks the instruction is sent.
@@ -142,6 +145,14 @@ Actual defects — existing behavior is wrong, not just missing. Prioritized ahe
 
 Backlog items surfaced while working on other plans, deliberately kept out of the active plan's PR scope. Pick these up as their own future PRs.
 
+- **[Vision] Make the trip-intake chat conversational instead of a fixed questionnaire.** User feedback (2026-12-05): the intake feels mechanical. It walks a fixed stage machine (`STAGES` in `APIs/trip.js`), asking one field at a time in a set order. The goal is a natural conversation that picks up the traveler's intent and trip details as they come up: several facts in one message, follow-ups that react to what was said, and only asking what's still missing. Likely shape:
+  - one LLM call per turn, the same count as today's per-turn NLU extraction call
+  - the call gets the conversation so far, the current Trip Brief and the list of missing fields, and returns structured output: `{ reply, briefUpdates, intent }`
+  - the server validates `briefUpdates` against the existing field vocabulary
+  - the stage machine shrinks to a completeness check: what's missing, when it's ready to generate, and the accommodation/place lookups that still need Amap
+  - this also fits the refine chat's statelessness bug (Bugs, P2) and the chatbot travel-only filter
+
+  Bigger redesign; plan it as its own piece of work, with mocked-LLM conversation tests.
 - **[P2] Swap to a specific named place, not just a re-ranked one.** "把龙塔换成冰雪大世界" can't work even once the target is found: `replaceSpotInDay()` only takes a `replacementCategory` and swaps in the top-ranked spot from the sourced pool. It can't target a place the traveler names, which may not be in the pool at all. Needs:
   - a `replacementName` field in DS-Service's `/nlu/extract` vocabulary (keep its API Contract in sync)
   - a lookup of the named place: the sourced pool first, then `amapPlaces.searchPlaces()` (or Google Places for overseas) to build a spot

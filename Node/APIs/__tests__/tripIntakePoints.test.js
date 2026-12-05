@@ -10,6 +10,7 @@ for (const name of ['ACCESSSECRETE', 'REFRESHSECRETE', 'RESETSECRET', 'DEEPSEEK_
 }
 
 const express = require('express');
+const axios = require('axios');
 const nluExtraction = require('../../Services/nluExtraction');
 const amapPlaces = require('../../Services/amapPlaces');
 const tripRouter = require('../trip');
@@ -137,4 +138,46 @@ test('a turn that answers no point keeps the plain reply', async () => {
 
     assert.deepEqual(searchCalls, []);
     assert.equal(body.reply, '我已经掌握了所有需要的信息——准备好后点击生成行程！');
+});
+
+test('the English name from the NLU call makes the point bilingual, and the echo follows the language', async () => {
+    nextExtraction = { departurePoint: '延吉机场', departurePointEn: 'Yanji Chaoyangchuan International Airport' };
+    searchResults = [yanjiAirport];
+
+    const zh = await intake('延吉机场', briefAwaitingDeparture(), 'zh');
+    const point = zh.body.extractedFields.departurePoint;
+    assert.equal(point.Name, 'Yanji Chaoyangchuan International Airport');
+    assert.equal(point.NameZh, '延吉朝阳川国际机场');
+    assert.equal(zh.body.extractedFields.departurePointEn, undefined, 'helper field not stored on the brief');
+    assert.ok(zh.body.reply.startsWith('出发地：延吉朝阳川国际机场。'), zh.body.reply);
+
+    const en = await intake('Yanji airport', briefAwaitingDeparture(), 'en');
+    assert.ok(en.body.reply.startsWith('Departing from: Yanji Chaoyangchuan International Airport.'), en.body.reply);
+});
+
+test('a Chinese "same as arrival" answer reuses the arrival point without a search', async () => {
+    nextExtraction = { departurePoint: '同一个机场' };
+    const { body } = await intake('同一个机场', briefAwaitingDeparture(), 'zh');
+    assert.deepEqual(searchCalls, []);
+    assert.equal(body.extractedFields.departurePoint.Name, harbinAirport.Name);
+});
+
+test('hotel search results are listed in English with one translation call, and picking by the Chinese name works', async (t) => {
+    const translateCalls = [];
+    t.mock.method(axios, 'post', async (url, body) => {
+        translateCalls.push(body.names);
+        return { data: { names: ['Shangri-La Harbin'] } };
+    });
+    searchResults = [{ Name: '哈尔滨香格里拉大酒店', Address: '友谊路555号', Latitude: 45.77, Longitude: 126.62, Type: '住宿服务;宾馆酒店' }];
+    const brief = { intakeStage: 'accommodation_confirm', destination: '哈尔滨', accommodationChoice: 'has_place' };
+
+    const listed = await intake('香格里拉', brief, 'en');
+    assert.deepEqual(translateCalls, [['哈尔滨香格里拉大酒店']]);
+    assert.match(listed.body.reply, /1\. Shangri-La Harbin/);
+    const candidates = listed.body.extractedFields.accommodationCandidates;
+    assert.equal(candidates[0].NameZh, '哈尔滨香格里拉大酒店');
+
+    const picked = await intake('哈尔滨香格里拉大酒店', Object.assign({}, brief, { accommodationCandidates: candidates }), 'en');
+    assert.equal(picked.body.extractedFields.accommodation.Name, 'Shangri-La Harbin');
+    assert.match(picked.body.reply, /Shangri-La Harbin/);
 });

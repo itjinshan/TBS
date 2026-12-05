@@ -285,10 +285,10 @@ function toRouteStop(type, point) {
     // Spots use StreetAddress (DB_Trip.js's SpotSchema); arrival/departure/
     // accommodation points use Address (PlacePointSchema/AccommodationSchema)
     // — RouteStopSchema standardizes on Address, so read whichever the
-    // source object actually has. NameZh/AddressZh only ever come from a
-    // spot (arrival/accommodation/departure points are Amap-resolved, no
-    // bilingual pair available) — undefined on those is fine, same
-    // graceful-fallback contract as every other Zh field.
+    // source object actually has. NameZh/AddressZh come from a spot's
+    // DS-Service data or a point's Amap name (Services/placeNames.js);
+    // undefined on older data is fine, same graceful-fallback contract as
+    // every other Zh field.
     return {
         Type: type,
         Name: point.Name,
