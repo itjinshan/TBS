@@ -20,7 +20,6 @@ var generateAccessToken = require('../Config/jwtgenerator');
 var welcomeEmail = require('../Emails/welcomeEmail');
 var verifyEmail = require('../Emails/verifyEmail');
 const forgotPasswordEmail = require('../Emails/forgotPasswordEmail');
-const createPasswordEmail = require('../Emails/createPasswordEmail');
 
 const LOGIN_MAX_ATTEMPTS = 5;
 const LOGIN_LOCK_MS = 15 * 60 * 1000; // 15 minutes
@@ -77,7 +76,7 @@ router.post('/register', (req, res) => {
                   // ** Require email verification before login **
                   // (welcomeEmail is sent once the user verifies, see PUT /verify-email)
                   const verificationToken = generateAccessToken(user, 'emailVerify');
-                  verifyEmail(user.FirstName, user.Email, verificationToken);
+                  verifyEmail(user.FirstName, user.Email, verificationToken, req.lang);
                   return res.json({
                     Email: user.Email,
                     pendingVerification: true,
@@ -230,7 +229,7 @@ router.put("/verify-email", (req, res) => {
         }
         user.IsVerified = true;
         user.save().then(() => {
-          welcomeEmail(user.FirstName, user.LastName, user.Email);
+          welcomeEmail(user.FirstName, user.LastName, user.Email, req.lang);
           res.json({ verifyStatus: true, code: "success", statusmsg: t(req.lang, "emailVerifiedSuccess") });
         });
       })
@@ -254,7 +253,7 @@ router.post("/resend-verification", (req, res) => {
         return res.json({ resendStatus: false, statusmsg: t(req.lang, "accountAlreadyVerified") });
       }
       const verificationToken = generateAccessToken(user, 'emailVerify');
-      verifyEmail(user.FirstName, user.Email, verificationToken);
+      verifyEmail(user.FirstName, user.Email, verificationToken, req.lang);
       res.json({ resendStatus: true, statusmsg: t(req.lang, "newVerificationLinkSent") });
     });
 });

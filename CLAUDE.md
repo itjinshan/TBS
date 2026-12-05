@@ -22,7 +22,7 @@ Tech: Express, Mongoose, Passport (JWT strategy), bcryptjs, nodemailer, axios (f
 - `APIs/` — route modules: `auth.js` (register/login/current-user/password reset), `dsservice.js` (proxies to DS-Service), `token.js`, `trip.js` (trip intake, itinerary generation, CRUD on trips).
 - `Config/` — `jwtgenerator.js` (mints access/refresh/DS-Service tokens), `passport.js` (JWT strategy setup).
 - `DB_Models/` — Mongoose schemas: `DB_User.js`, `DB_Trip.js`.
-- `Emails/` — nodemailer templates (welcome, confirmation, forgot/create password).
+- `Emails/` — nodemailer templates (verify, welcome, forgot password), each built from `Utils/i18n.js` strings in the triggering request's language and sent through `Emails/sendEmail.js` (shared transport, layout, HTML escaping, `FRONTEND_URL` links).
 - `Services/spotSourcing.js` — real spot sourcing via DS-Service's `POST /datasourcing/sourcespots`; reshapes DS-Service's `SpotName`/unpopulated `City` ObjectId to the `Name`/destination-string shape TBS's schema and frontend expect.
 - `Services/itineraryPlanner.js` — arranges a flat spot list into `duration` days via geographic clustering (greedy nearest-neighbor tour anchored to the accommodation or the spot centroid), not a naive ordered slice. Exports `SPOTS_PER_DAY` as the single source of truth for how many spots a trip's day-count should target.
 - `Services/nluExtraction.js` / `Services/ruleBasedExtraction.js` — real LLM-based field extraction via DS-Service's `POST /nlu/extract` (destination/duration/travelers/budget/yes-no), falling back internally to the original regex-based extraction (`ruleBasedExtraction.js`) on any failure.
@@ -36,7 +36,7 @@ Tech: Express, Mongoose, Passport (JWT strategy), bcryptjs, nodemailer, axios (f
 - User-facing auth routes issue tokens via `generateAccessToken(user, 'auth' | 'refresh' | 'deepseek')` in `Config/jwtgenerator.js`. The `'deepseek'` usage is what signs the `token` field DS-Service expects (60s expiry, secret `DEEPSEEK_JWT_SECRET` — must match DS-Service's copy of the same secret).
 - Calls into DS-Service go through `axios` with the base URL `process.env.DS_SERVICE_BASEURL`; see `APIs/dsservice.js` for the current pattern (mint a `'deepseek'` token, attach it as `token` in the JSON body — not a header — then POST).
 
-**Env vars** (`Node/.env`): `PORT`, `MONGODB_URL`, `ACCESSSECRETE`, `REFRESHSECRETE`, `RESETSECRET`, `EMAIL_VERIFY_SECRET` (signs the 24h email-verification JWT minted on register, see `APIs/auth.js`), `DEEPSEEK_JWT_SECRET`, `GD_MAP_JWT_SECRET`, `AMAP_WEB_SERVICE_KEY` (Amap Web service key for `Services/amapPlaces.js` — distinct from `GD_MAP_JWT_SECRET` and from the JS API key `useAmap.js` loads client-side), `DS_SERVICE_BASEURL`, `REGION_OVERRIDE` (optional `cn`/`intl`, forces `Utils/region.js`'s answer for local testing), `TRUST_PROXY` (optional proxy hop count so `req.ip` is the client's address when deployed), `EMAIL`/`EMAILPASS` (nodemailer SendinBlue credentials used by `Emails/verifyEmail.js`, `welcomeEmail.js`, `forgotPasswordEmail.js`).
+**Env vars** (`Node/.env`): `PORT`, `MONGODB_URL`, `ACCESSSECRETE`, `REFRESHSECRETE`, `RESETSECRET`, `EMAIL_VERIFY_SECRET` (signs the 24h email-verification JWT minted on register, see `APIs/auth.js`), `DEEPSEEK_JWT_SECRET`, `GD_MAP_JWT_SECRET`, `AMAP_WEB_SERVICE_KEY` (Amap Web service key for `Services/amapPlaces.js` — distinct from `GD_MAP_JWT_SECRET` and from the JS API key `useAmap.js` loads client-side), `DS_SERVICE_BASEURL`, `REGION_OVERRIDE` (optional `cn`/`intl`, forces `Utils/region.js`'s answer for local testing), `TRUST_PROXY` (optional proxy hop count so `req.ip` is the client's address when deployed), `EMAIL`/`EMAILPASS` (nodemailer SendinBlue credentials used by `Emails/sendEmail.js`), `FRONTEND_URL` (optional, base URL for links in emails; defaults to `http://localhost:3000`, so set it when deploying).
 
 ## `react-frontend/` — React SPA
 
@@ -92,6 +92,14 @@ Actual defects — existing behavior is wrong, not just missing. Prioritized ahe
     - ~~Add a check that fails when `en`/`zh` `translation.json` keys drift apart~~ (done: `src/i18n/translation.test.js`; wire it into CI with the tests/CI task).
     - **Remaining PRs:** (2) backend: every `res.json`/`res.send` and email template through `t()`; (3) names (destination, spots, Amap places) in the active language, plus the IP-region default.
   - Supersedes the "Translate the homepage sections below the hero" backlog item below.
+- **[P1] Forgot-password is broken end to end.** Found 2026-12-05 during the backend language-parity pass, not yet reproduced live. In `APIs/auth.js`'s `PUT /forgot-password`:
+  - it signs the reset token with `process.env.resetSecret`, but the env var is `RESETSECRET`, so `jwt.sign` throws and the request never answers
+  - `user.updateOne(..., callback)` uses a callback, which Mongoose 8 no longer accepts
+  - the `forgotPasswordEmail(...)` call is commented out, so no email is sent even when the rest works
+  - `PUT /reset-password` verifies with `RESETSECRET`, so fixing the sign side to match should be enough there
+
+  Fix all three, pass `req.lang` to `forgotPasswordEmail`, and add a route test with the mail transport stubbed.
+- **[P1, budget] The global chatbot's `POST /dsservice` proxy is unauthenticated and uncapped.** Every message from the floating "Need help?" widget (`LLMChatBot.js`) is a real OpenRouter call through DS-Service's `/deepseek/plantrip`, with no login, rate limit or daily cap, and the route's own comment says "only for testing purpose". Decide in the LLM budget-caps task whether to remove the widget, require login, or rate-limit it, before any public deploy.
 - **[P2, unconfirmed] A bare city name as the arrival/departure answer may get the same question asked again.** Seen once on 2026-12-02 (Harbin trip, departure answered "延吉"), alongside the now-fixed wrong-airport bug. Likely cause: the NLU extraction returns `departurePoint: null` for a city with no specific place, so `nextOtherPrefQuestion` asks again without saying why. Needs a real DS-Service NLU call to confirm. If confirmed, either take the city itself as the point or reply asking for the airport or station in that city.
 - **[P2] The refine chat ignores an edit request at the yes/no step and forgets earlier turns.** Reported 2026-12-02: "我想去冰雪大世界" as the first reply was re-asked as a yes/no question.
   - Cause 1: `REFINE_STAGES.CONFIRM` only accepts yes/no via `extractYesNo`. An edit instruction should count as "yes" and go straight to the EDITING handling.

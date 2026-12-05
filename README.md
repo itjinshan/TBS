@@ -53,6 +53,7 @@ EMAILPASS=<nodemailer SendinBlue account password>
 # Optional:
 REGION_OVERRIDE=<cn | intl: force the visitor region for local testing, see "How Maps Work">
 TRUST_PROXY=<number of reverse-proxy hops in front of the API when deployed, usually 1>
+FRONTEND_URL=<base URL for links in emails; defaults to http://localhost:3000>
 ```
 
 Run the server:
