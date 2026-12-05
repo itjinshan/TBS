@@ -1,5 +1,6 @@
-// The destination's names through /trip/intake and /trip/generate, with NLU
-// and spot sourcing stubbed (no DS-Service, LLM or Amap call).
+// The destination's names through /trip/generate, with spot sourcing
+// stubbed (no DS-Service, LLM or Amap call). Intake's side is covered in
+// tripIntake.test.js.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -8,7 +9,6 @@ for (const name of ['ACCESSSECRETE', 'REFRESHSECRETE', 'RESETSECRET', 'DEEPSEEK_
 }
 
 const express = require('express');
-const nluExtraction = require('../../Services/nluExtraction');
 const spotSourcing = require('../../Services/spotSourcing');
 const tripRouter = require('../trip');
 
@@ -17,9 +17,7 @@ let baseUrl;
 const originals = {};
 
 test.before(async () => {
-    originals.extractDestination = nluExtraction.extractDestination;
     originals.sourceSpots = spotSourcing.sourceSpots;
-    nluExtraction.extractDestination = async () => ({ destination: 'Harbin', destinationNames: { en: 'Harbin', zh: '哈尔滨' } });
     spotSourcing.sourceSpots = async () => [];
 
     const app = express();
@@ -34,7 +32,6 @@ test.before(async () => {
 });
 
 test.after(() => {
-    nluExtraction.extractDestination = originals.extractDestination;
     spotSourcing.sourceSpots = originals.sourceSpots;
     server.close();
 });
@@ -47,16 +44,6 @@ async function post(path, body, lang) {
     });
     return res.json();
 }
-
-test('intake keeps both names and confirms in the reply language', async () => {
-    const zh = await post('/trip/intake', { message: 'I want to go to Harbin', tripBrief: {} }, 'zh');
-    assert.deepEqual(zh.extractedFields.destinationNames, { en: 'Harbin', zh: '哈尔滨' });
-    assert.equal(zh.extractedFields.destination, 'Harbin');
-    assert.match(zh.reply, /^好的——哈尔滨。/);
-
-    const en = await post('/trip/intake', { message: 'I want to go to Harbin', tripBrief: {} }, 'en');
-    assert.match(en.reply, /^Got it — Harbin\./);
-});
 
 test('generate passes the names through to the itinerary', async () => {
     const itinerary = await post('/trip/generate', {

@@ -23,17 +23,22 @@ import {
 } from "./types";
 import axios from "axios";
 import { saveGuestTrip, loadGuestTrip, clearGuestTrip } from "../utils/guestTrip";
+import { missingDefaults, INTAKE_HISTORY_LIMIT } from "../components/tripPlanner/intakeFields";
 
 // Send one intake chat turn: adds the user's message immediately, then merges
-// whatever fields the backend's (placeholder) extraction pulls out of it and
-// adds the bot's follow-up as a reply.
+// the trip details the backend picked up and adds its reply. The recent chat
+// goes along so the assistant can follow the conversation; the backend is
+// stateless, like the rest of /trip.
 export const sendIntakeMessage = (message) => (dispatch, getState) => {
+    const history = getState().trip.messages
+        .slice(-INTAKE_HISTORY_LIMIT)
+        .map(({ sender, text }) => ({ sender, text }));
     dispatch({ type: ADD_TRIP_MESSAGE, payload: { text: message, sender: "user" } });
 
     const { tripBrief } = getState().trip;
 
     axios
-        .post("/trip/intake", { message, tripBrief })
+        .post("/trip/intake", { message, tripBrief, history })
         .then(res => {
             const { reply, extractedFields } = res.data;
             if (extractedFields && Object.keys(extractedFields).length) {
@@ -55,6 +60,12 @@ export const updateTripBriefField = (field, value) => ({
 });
 
 export const generateItinerary = () => (dispatch, getState) => {
+    // Optional details the traveler skipped get the defaults, on the brief
+    // (so the chips and the saved trip show them), not just in this request.
+    const defaults = missingDefaults(getState().trip.tripBrief);
+    if (Object.keys(defaults).length) {
+        dispatch({ type: MERGE_TRIP_BRIEF, payload: defaults });
+    }
     const { tripBrief } = getState().trip;
     // Clear any leftover refinement conversation from a previously
     // generated itinerary — otherwise a stale chat could carry over onto a

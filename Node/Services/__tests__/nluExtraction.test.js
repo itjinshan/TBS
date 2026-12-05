@@ -1,5 +1,5 @@
-// extractDestination's handling of DS-Service's answer, with axios stubbed
-// (no DS-Service or LLM call).
+// converse()'s call to DS-Service's /nlu/converse, with axios stubbed (no
+// DS-Service or LLM call).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
@@ -7,38 +7,35 @@ process.env.DEEPSEEK_JWT_SECRET = process.env.DEEPSEEK_JWT_SECRET || 'test-secre
 process.env.DS_SERVICE_BASEURL = 'http://ds-service.test';
 
 const axios = require('axios');
-const { extractDestination } = require('../nluExtraction');
+const { converse } = require('../nluExtraction');
 
+let lastUrl;
 let lastBody;
 let nextResponse;
 const originalPost = axios.post;
 test.before(() => {
     axios.post = async (url, body) => {
+        lastUrl = url;
         lastBody = body;
         return nextResponse();
     };
 });
 test.after(() => { axios.post = originalPost; });
 
-test('asks for both standard names in the same call and returns them', async () => {
-    nextResponse = async () => ({ data: { extracted: { destination: '哈尔滨', destinationEn: 'Harbin', destinationZh: '哈尔滨' } } });
-    const found = await extractDestination('我想去哈尔滨');
-    assert.deepEqual(lastBody.fields, ['destination', 'destinationEn', 'destinationZh']);
-    assert.deepEqual(found, { destination: '哈尔滨', destinationNames: { en: 'Harbin', zh: '哈尔滨' } });
+test('sends the turn with a token and the data source, and returns the answer', async () => {
+    const answer = { reply: '好的！', briefUpdates: { duration: 3 }, accommodation: {}, intent: 'info' };
+    nextResponse = async () => ({ data: answer });
+    const result = await converse({ lang: 'zh', messages: [{ role: 'traveler', content: '三天' }] });
+    assert.equal(lastUrl, 'http://ds-service.test/nlu/converse');
+    assert.equal(lastBody.ds, 'deepseek');
+    assert.equal(typeof lastBody.token, 'string');
+    assert.equal(lastBody.lang, 'zh');
+    assert.deepEqual(result, answer);
 });
 
-test('names are dropped unless both languages came back', async () => {
-    nextResponse = async () => ({ data: { extracted: { destination: 'Lisbon', destinationEn: 'Lisbon', destinationZh: null } } });
-    assert.deepEqual(await extractDestination('Lisbon please'), { destination: 'Lisbon', destinationNames: null });
-});
-
-test('no destination resolves to undefined', async () => {
-    nextResponse = async () => ({ data: { extracted: { destination: null, destinationEn: null, destinationZh: null } } });
-    assert.equal(await extractDestination('not sure yet'), undefined);
-});
-
-test('the regex fallback keeps working, without names', async () => {
+test('rejects when DS-Service fails or answers without a reply, so the caller can fall back', async () => {
     nextResponse = async () => { throw new Error('DS-Service down'); };
-    const found = await extractDestination('I want to go to Tokyo');
-    assert.equal(found && found.destinationNames, null);
+    await assert.rejects(converse({ lang: 'en', messages: [] }));
+    nextResponse = async () => ({ data: { briefUpdates: {} } });
+    await assert.rejects(converse({ lang: 'en', messages: [] }), /no reply/);
 });

@@ -54,23 +54,21 @@ const strings = {
         confirmPasswordRequired: "Confirm Password field is required.",
         passwordsMustMatch: "Passwords must match.",
 
-        // trip.js — intake stage questions (OTHER_PREF_QUESTIONS)
+        // trip.js — intake fallback questions, used only when the conversation call fails
         questionDuration: "How many days are you planning to travel?",
         questionStartDate: "When are you planning to start the trip?",
         questionNumOfTravelers: "How many people will be traveling?",
-        questionBudget: "What's your budget style — budget, mid-range, or luxury?",
-        questionPace: "What pace are you after — relaxed, standard, or packed?",
-        questionTransportMode: "How will you mostly be getting around — walking, public transit, taxi, or driving?",
-        questionArrivalPoint: "Where will you be arriving into the destination from (airport, train station, etc.)?",
-        questionDeparturePoint: "And where will you be departing from at the end of the trip?",
 
-        // trip.js — intake stage replies
+        // trip.js — intake replies
         addressNotVerified: "Address not verified — lookup unavailable",
         arrivalPointLabel: "Arriving from",
         departurePointLabel: "Departing from",
         pointResolved: (label, name) => `${label}: ${name}.`,
         pointNotOnMap: (label, name) => `${label}: "${name}" (I couldn't find it on the map, so I've kept it as you typed it).`,
-        resolvedPointsThen: (summary, reply) => `${summary} If that's not right, just tell me the correct place. ${reply}`,
+        resolvedPointsNote: (summary) => `${summary} If that's not right, just tell me the correct place.`,
+        tripTooLong: (max) => `For now I can plan trips of up to ${max} days, so I've left the length as it was. How many days (up to ${max}) would you like?`,
+        startDateInPast: "That start date has already passed, so I haven't saved it. When does the trip start?",
+        intakeEmptyMessage: "Please type a message first.",
         suggestedStay: (n, destination) => `Suggested stay #${n} in ${destination}`,
         addressPending: "Address pending — lookup unavailable",
         accommodationSettleIntro: "Now let's settle your accommodation — here are some options near where you'll actually be visiting:",
@@ -80,17 +78,7 @@ const strings = {
         accommodationListingConfirm: (query) => `Here's what I found for "${query}", could you please confirm:`,
         accommodationListingAlternativesIntro: "Since you haven't booked yet, I've also added a few similar nearby options in case you'd rather compare:",
         accommodationListingOutro: "Which one is yours? (reply with the name or number, or type the name again to search differently)",
-        destinationConfirmed: (destination) => `Got it — ${destination}. Do you already have a place to stay booked or in mind?`,
         whereHeaded: "Where are you headed?",
-        placeBookedAsk: "Have you already booked it, or is it just a place you have in mind?",
-        confirmBookedChoice: "Just to confirm — have you already booked it, or is it just a place you have in mind? (booked/in mind)",
-        placeNameAsk: "Great — what's the name (and city, if it helps) of the place? I'll look it up.",
-        budgetLivingPrefAsk: "No problem — what's your lodging budget (budget, mid-range, or luxury), and any living preferences (e.g. central location, quiet neighborhood, hotel vs. apartment)?",
-        confirmHavePlace: "Just to confirm — do you already have a place booked or in mind? (yes/no)",
-        gotItThenQuestion: (name, question) => `Got it — ${name}. ${question}`,
-        gotItReadyNoQuestions: (name) => `Got it — ${name}. I've got everything I need — hit Generate Itinerary whenever you're ready!`,
-        gotItQuestion: (question) => `Got it. ${question}`,
-        willGenerateFirst: "Don't worry — we'll generate the itinerary first, then recommend a more suitable hotel based on where you'll actually be visiting. Hit Generate Itinerary whenever you're ready!",
         readyToGenerate: "I've got everything I need — hit Generate Itinerary whenever you're ready!",
 
         // trip.js — /generate and CRUD errors
@@ -196,23 +184,21 @@ const strings = {
         confirmPasswordRequired: "请输入确认密码。",
         passwordsMustMatch: "两次输入的密码不一致。",
 
-        // trip.js — intake stage questions
+        // trip.js — intake fallback questions, used only when the conversation call fails
         questionDuration: "你计划旅行几天？",
         questionStartDate: "你计划什么时候出发？",
         questionNumOfTravelers: "一共几位出行？",
-        questionBudget: "你的预算风格是——经济型、舒适型还是豪华型？",
-        questionPace: "你希望的节奏是——轻松、标准还是紧凑？",
-        questionTransportMode: "你主要打算怎么出行——步行、公共交通、出租车还是自驾？",
-        questionArrivalPoint: "你会从哪里抵达目的地（机场、火车站等）？",
-        questionDeparturePoint: "行程结束时你会从哪里出发离开？",
 
-        // trip.js — intake stage replies
+        // trip.js — intake replies
         addressNotVerified: "地址未验证——暂时无法查询",
         arrivalPointLabel: "到达地",
         departurePointLabel: "出发地",
         pointResolved: (label, name) => `${label}：${name}。`,
         pointNotOnMap: (label, name) => `${label}：“${name}”（地图上没找到这个地点，先按你输入的记下）。`,
-        resolvedPointsThen: (summary, reply) => `${summary}如果不对，直接告诉我正确的地点。${reply}`,
+        resolvedPointsNote: (summary) => `${summary}如果不对，直接告诉我正确的地点。`,
+        tripTooLong: (max) => `目前最多能规划${max}天的行程，所以天数先没改。你想玩几天（最多${max}天）？`,
+        startDateInPast: "这个出发日期已经过了，我先没记下。你们哪天出发？",
+        intakeEmptyMessage: "请先输入内容。",
         suggestedStay: (n, destination) => `${destination} 推荐住宿 #${n}`,
         addressPending: "地址待补充——暂时无法查询",
         accommodationSettleIntro: "现在来确定你的住宿吧——这里是一些在你实际游览区域附近的选项：",
@@ -222,17 +208,7 @@ const strings = {
         accommodationListingConfirm: (query) => `这是为“${query}”找到的结果，请确认一下：`,
         accommodationListingAlternativesIntro: "既然你还没有预订，我也加入了一些附近的类似选项，供你比较：",
         accommodationListingOutro: "哪一个是你要的？（回复名称或编号，或重新输入名称进行搜索）",
-        destinationConfirmed: (destination) => `好的——${destination}。你是否已经预订好或看中了住宿？`,
         whereHeaded: "你打算去哪里？",
-        placeBookedAsk: "你已经预订了吗，还是只是心里有一个想法？",
-        confirmBookedChoice: "确认一下——你已经预订了吗，还是只是心里有一个想法？（已预订/只是想法）",
-        placeNameAsk: "好的——这个地方的名称是什么（如果有帮助的话，也可以告诉我城市）？我来帮你查一下。",
-        budgetLivingPrefAsk: "没问题——你的住宿预算是多少（经济型、舒适型还是豪华型），有什么居住偏好吗（比如市中心位置、安静的街区、酒店还是公寓）？",
-        confirmHavePlace: "确认一下——你是否已经预订好或看中了住宿？（是/否）",
-        gotItThenQuestion: (name, question) => `好的——${name}。${question}`,
-        gotItReadyNoQuestions: (name) => `好的——${name}。我已经掌握了所有需要的信息——准备好后点击生成行程！`,
-        gotItQuestion: (question) => `好的。${question}`,
-        willGenerateFirst: "别担心——我们会先生成行程，再根据你实际的游览区域推荐更合适的酒店。准备好后点击生成行程！",
         readyToGenerate: "我已经掌握了所有需要的信息——准备好后点击生成行程！",
 
         // trip.js — /generate and CRUD errors

@@ -21,6 +21,7 @@ var {
 } = require('../Services/itineraryPlanner');
 var spotSourcing = require('../Services/spotSourcing');
 var nluExtraction = require('../Services/nluExtraction');
+var ruleBasedExtraction = require('../Services/ruleBasedExtraction');
 var placeNames = require('../Services/placeNames');
 var amapPlaces = require('../Services/amapPlaces');
 var amapRouting = require('../Services/amapRouting');
@@ -28,7 +29,24 @@ var spotPhotos = require('../Services/spotPhotos');
 var generateAccessToken = require('../Config/jwtgenerator');
 var { t } = require('../Utils/i18n');
 
-var OTHER_PREF_FIELDS = ['duration', 'startDate', 'numOfTravelers', 'budget', 'pace', 'transportMode', 'arrivalPoint', 'departurePoint'];
+// Trip intake (POST /intake). Generation needs the required details; the
+// optional ones are asked about naturally, and default (INTAKE_DEFAULTS) if
+// the traveler says "just plan it". Agreed with the user on 2026-12-05.
+var INTAKE_REQUIRED_FIELDS = ['destination', 'duration', 'startDate', 'numOfTravelers'];
+var INTAKE_OPTIONAL_FIELDS = ['budget', 'pace', 'transportMode', 'arrivalPoint', 'departurePoint'];
+var INTAKE_DEFAULTS = { budget: 'mid-range', pace: 'standard', transportMode: 'public_transit' };
+var INTAKE_ENUMS = {
+    budget: ['budget', 'mid-range', 'luxury'],
+    pace: ['relaxed', 'standard', 'packed'],
+    transportMode: ['walking', 'public_transit', 'taxi', 'driving']
+};
+// The same limits /generate applies (it clamps duration to 14).
+var MAX_TRIP_DAYS = 14;
+var MAX_TRAVELERS = 20;
+// What /nlu/converse sees of the chat: the last few messages, each capped.
+var INTAKE_HISTORY_LIMIT = 10;
+var INTAKE_MAX_MESSAGE_LENGTH = 2000;
+var INTAKE_MAX_CANDIDATES = 10;
 
 // How many alternative spots the Itinerary page's per-spot "similar
 // attractions" carousel shows under each spot card (see POST
@@ -61,46 +79,19 @@ var SIMILAR_SPOTS_POOL_MIN_COUNT = 20;
 // for this one secondary/decorative feature only.
 var SIMILAR_SPOTS_TIMEOUT_MS = 12000;
 
-// Conversation stages for trip intake. Accommodation is settled right after
-// destination (and before the rest of the trip preferences) because it
-// decides the starting location for each day of the generated itinerary —
-// see CLAUDE.md, "Planned: Lodging Flow".
-var STAGES = {
-    DESTINATION: 'destination',
-    ACCOMMODATION_CHOICE: 'accommodation_choice',
-    ACCOMMODATION_BOOKED_CHECK: 'accommodation_booked_check',
-    ACCOMMODATION_CONFIRM: 'accommodation_confirm',
-    BUDGET_LIVING_PREF: 'budget_living_pref',
-    OTHER_PREFS: 'other_prefs',
-    READY: 'ready'
-};
-
 // Conversation stages for the Itinerary page's post-generation refinement
-// chatbot (POST /trip/refine, below) — a separate, simpler stage machine
-// from STAGES above, since this conversation starts fresh once an itinerary
-// already exists rather than building one up field by field.
+// chatbot (POST /trip/refine, below). Still a fixed stage machine; moving
+// it onto the conversational pattern /intake uses is a planned follow-up.
 var REFINE_STAGES = { CONFIRM: 'confirm', EDITING: 'editing', PICK_ACCOMMODATION: 'pick_accommodation', DONE: 'done' };
 
-// Maps each OTHER_PREF_FIELDS entry to its Utils/i18n.js key — the question
-// text itself lives there now (alongside every other server-generated
-// string), not as a literal here.
-var OTHER_PREF_QUESTION_KEYS = {
+// The questions /intake falls back to when the conversation call fails,
+// one per required detail (text in Utils/i18n.js).
+var INTAKE_FALLBACK_QUESTION_KEYS = {
+    destination: 'whereHeaded',
     duration: 'questionDuration',
     startDate: 'questionStartDate',
-    numOfTravelers: 'questionNumOfTravelers',
-    budget: 'questionBudget',
-    pace: 'questionPace',
-    transportMode: 'questionTransportMode',
-    arrivalPoint: 'questionArrivalPoint',
-    departurePoint: 'questionDeparturePoint'
+    numOfTravelers: 'questionNumOfTravelers'
 };
-
-function nextOtherPrefQuestion(mergedBrief, lang) {
-    var missing = OTHER_PREF_FIELDS.filter(function (field) {
-        return mergedBrief[field] === undefined || mergedBrief[field] === null || mergedBrief[field] === '';
-    });
-    return missing.length ? { field: missing[0], question: t(lang, OTHER_PREF_QUESTION_KEYS[missing[0]]) } : null;
-}
 
 // Real place lookup via Amap (see CLAUDE.md, "Planned: Lodging Flow", action
 // item #2). Falls back to a single unverified candidate — today's prior
@@ -175,8 +166,8 @@ function resolvePlacePoint(name, city, lang, nameEn) {
 
 // True when a departurePoint answer is meant to echo the arrival point
 // rather than name a distinct place — either the LLM already substituted
-// the arrival point's exact name per buildOtherPrefsContext's instruction
-// below, or the traveler's raw text is a short referential
+// the arrival point's exact name (DS-Service's /nlu/converse prompt asks
+// for that), or the traveler's raw text is a short referential
 // phrase ("same", "same airport", "same place") that never named anything
 // concrete for Amap to search on. Guards the resolvePlacePointFields
 // short-circuit below (see CLAUDE.md Bugs: "same airport" fuzzy-matched to
@@ -188,12 +179,9 @@ function isSamePlaceAnswer(departureText, arrivalPoint) {
         || /^(还是|也是)?(同一个|一样的?|相同的?|同样的?)(机场|车站|火车站|高铁站|地方|地点)?$/.test(normalized);
 }
 
-// nluExtraction.extractOtherPrefs returns arrivalPoint/departurePoint (if
-// present in the message) as raw place-name strings — this resolves any
-// freshly-extracted ones to a real point in place, in parallel, before the
-// OTHER_PREFS stage decides whether it's done asking questions. Fields the
-// traveler didn't just mention are left untouched (undefined, same as any
-// other unanswered OTHER_PREF_FIELDS entry).
+// /intake gets arrivalPoint/departurePoint (if the message gave them) as raw
+// place-name strings — this resolves them to real points in place, in
+// parallel. Fields the traveler didn't just mention are left untouched.
 //
 // departurePoint gets one extra check first: a referential answer meaning
 // "same as arrival" is resolved by reusing the already-resolved
@@ -236,27 +224,6 @@ function describeResolvedPoints(otherPrefFields, lang) {
         .join(' ');
 }
 
-// Prefixes `reply` with describeResolvedPoints' summary, if there is one.
-function withResolvedPoints(otherPrefFields, reply, lang) {
-    var summary = describeResolvedPoints(otherPrefFields, lang);
-    return summary ? t(lang, 'resolvedPointsThen', summary, reply) : reply;
-}
-
-// Appends an instruction to the pending-question context so the LLM
-// resolves a referential departure answer ("same airport", "same as
-// arrival") to the arrival point's exact name instead of passing the literal
-// word "same" through to Amap's place search. Only applies when arrival is
-// already resolved and departurePoint is actually the field being asked
-// about — arrival is always asked first (OTHER_PREF_FIELDS order), so
-// arrivalPoint can never itself be a forward reference to departurePoint.
-function buildOtherPrefsContext(pendingQuestion, tripBrief) {
-    if (!pendingQuestion) return undefined;
-    if (pendingQuestion.field !== 'departurePoint' || !tripBrief.arrivalPoint || !tripBrief.arrivalPoint.Name) {
-        return pendingQuestion.question;
-    }
-    return pendingQuestion.question + ' If the traveler says they\'re departing from the same place as arrival (e.g. "same airport", "same place"), extract departurePoint as exactly "' + tripBrief.arrivalPoint.Name + '" — the arrival point already given — not the word "same".';
-}
-
 // Picks an item out of a candidate/suggestion list by name (substring match)
 // or by its 1-based position in the list, as presented to the user in chat.
 function pickFromList(list, message) {
@@ -270,7 +237,7 @@ function pickFromList(list, message) {
 }
 
 // The destination's name in the reply language: `destinationNames[lang]`
-// when intake got both names (see nluExtraction.extractDestination),
+// when intake got both names (see checkBriefUpdates),
 // otherwise the name as the traveler typed it.
 function destinationLabel(brief, lang) {
     var names = brief && brief.destinationNames;
@@ -345,223 +312,261 @@ function settleAccommodation(itinerary, lang) {
         });
 }
 
-router.post('/intake', function (req, res) {
-    var message = req.body.message || '';
-    var tripBrief = req.body.tripBrief || {};
-    var stage = tripBrief.intakeStage || STAGES.DESTINATION;
+// Turns a hotel name the traveler gave into a candidate list to pick from
+// (Amap matches, plus budget-tier alternatives when the place is only "in
+// mind", not booked). The listing is added to the chat reply and the
+// candidates go on the brief, which shows them on the map; the next turn's
+// pick comes back as /nlu/converse's `pickedIndex`. The alternatives are
+// LLM-sourced (DS-Service), so they're fetched once per intake and carried
+// on the brief rather than re-fetched on every search.
+function presentAccommodationCandidates(query, tripBrief, accommodationChoice, lang) {
+    var wantsAlternatives = accommodationChoice === 'has_place_in_mind';
+    var alreadyFetched = tripBrief.accommodationAlternativesFetched;
+    var alternativesPromise = wantsAlternatives && !alreadyFetched
+        ? suggestAccommodations({ destination: tripBrief.destination, budget: tripBrief.budget || 'mid-range' }, lang)
+        : Promise.resolve(tripBrief.accommodationAlternatives || []);
 
-    function respond(extractedFields, reply, nextStage) {
-        extractedFields.intakeStage = nextStage;
-        res.json({ reply: reply, extractedFields: extractedFields, stage: nextStage });
-    }
+    // Amap's matches only have Chinese names; one translation call gives
+    // them English names too (Services/placeNames.js).
+    var matchesPromise = lookupPlaceCandidates(query, tripBrief.destination, lang).then(placeNames.withEnglishNames);
+    return Promise.all([matchesPromise, alternativesPromise]).then(function (results) {
+        var matches = results[0];
+        var alternatives = results[1];
+        var matchedNames = matches.map(function (c) { return c.Name.toLowerCase(); });
+        var newAlternatives = alternatives.filter(function (a) { return !matchedNames.includes(a.Name.toLowerCase()); });
+        var candidates = matches.concat(newAlternatives).slice(0, INTAKE_MAX_CANDIDATES);
 
-    function respondError(err) {
-        console.error('Trip intake error:', err);
-        res.status(502).json({ message: t(req.lang, 'intakeGenericError') });
-    }
-
-    // Runs an Amap lookup and presents every match for the user to confirm —
-    // stays in ACCOMMODATION_CONFIRM either way; a second message either picks
-    // one of these candidates or (if nothing matches) triggers a fresh search.
-    //
-    // When the traveler said this place is only "in mind" (not booked —
-    // ACCOMMODATION_BOOKED_CHECK below), also pulls in the same kind of
-    // budget-tier listing suggestAccommodations() produces for the no-place
-    // path, so they can compare nearby alternatives instead of only ever
-    // getting a confirm-or-search-again loop on the one name they typed. The
-    // alternatives are fetched once per intake (DS-Service's sourceaccommodations
-    // is LLM-backed) and carried forward via tripBrief on retries rather than
-    // re-fetched on every search attempt.
-    function searchAndPresent(query) {
-        var wantsAlternatives = tripBrief.accommodationChoice === 'has_place_in_mind';
-        var alreadyFetched = tripBrief.accommodationAlternativesFetched;
-        var alternativesPromise = wantsAlternatives && !alreadyFetched
-            ? suggestAccommodations({ destination: tripBrief.destination, budget: tripBrief.budget || 'mid-range' }, req.lang)
-            : Promise.resolve(tripBrief.accommodationAlternatives || []);
-
-        // Amap's matches only have Chinese names; one translation call
-        // gives them English names too (Services/placeNames.js).
-        var matchesPromise = lookupPlaceCandidates(query, tripBrief.destination, req.lang).then(placeNames.withEnglishNames);
-        Promise.all([matchesPromise, alternativesPromise])
-            .then(function (results) {
-                var matches = results[0];
-                var alternatives = results[1];
-                var matchedNames = matches.map(function (c) { return c.Name.toLowerCase(); });
-                var newAlternatives = alternatives.filter(function (a) { return !matchedNames.includes(a.Name.toLowerCase()); });
-                var candidates = matches.concat(newAlternatives);
-
-                var listing = candidates.map(function (c, i) {
-                    return (i + 1) + '. ' + placeNames.placeLabel(c, req.lang) + '\n' + placeNames.placeAddress(c, req.lang);
-                }).join('\n\n');
-                var intro = matches.length > 1
-                    ? t(req.lang, 'accommodationListingSimilar')
-                    : t(req.lang, 'accommodationListingConfirm', query.trim());
-                if (wantsAlternatives && newAlternatives.length) {
-                    intro += '\n\n' + t(req.lang, 'accommodationListingAlternativesIntro');
-                }
-                var reply = intro + '\n\n' + listing + '\n\n' + t(req.lang, 'accommodationListingOutro');
-                respond({
-                    accommodationCandidates: candidates,
-                    accommodationAlternatives: alternatives,
-                    accommodationAlternativesFetched: wantsAlternatives ? true : alreadyFetched
-                }, reply, STAGES.ACCOMMODATION_CONFIRM);
-            })
-            .catch(respondError);
-    }
-
-    switch (stage) {
-        case STAGES.DESTINATION: {
-            nluExtraction.extractDestination(message)
-                .then(function (found) {
-                    if (found) {
-                        respond(
-                            { destination: found.destination, destinationNames: found.destinationNames },
-                            t(req.lang, 'destinationConfirmed', destinationLabel(found, req.lang)),
-                            STAGES.ACCOMMODATION_CHOICE
-                        );
-                    } else {
-                        respond({}, t(req.lang, 'whereHeaded'), STAGES.DESTINATION);
-                    }
-                })
-                .catch(respondError);
-            break;
+        var listing = candidates.map(function (c, i) {
+            return (i + 1) + '. ' + placeNames.placeLabel(c, lang) + '\n' + placeNames.placeAddress(c, lang);
+        }).join('\n\n');
+        var intro = matches.length > 1
+            ? t(lang, 'accommodationListingSimilar')
+            : t(lang, 'accommodationListingConfirm', query.trim());
+        if (wantsAlternatives && newAlternatives.length) {
+            intro += '\n\n' + t(lang, 'accommodationListingAlternativesIntro');
         }
-
-        case STAGES.ACCOMMODATION_CHOICE: {
-            nluExtraction.extractYesNo(message, 'whether the traveler already has a place to stay booked or in mind')
-                .then(function (choice) {
-                    if (choice === 'yes') {
-                        // Don't assume "yes" means booked — a place that's
-                        // only in mind gets similar-alternatives offered once
-                        // named (see ACCOMMODATION_BOOKED_CHECK below).
-                        respond({}, t(req.lang, 'placeBookedAsk'), STAGES.ACCOMMODATION_BOOKED_CHECK);
-                    } else if (choice === 'no') {
-                        respond(
-                            { accommodationChoice: 'no_place' },
-                            t(req.lang, 'budgetLivingPrefAsk'),
-                            STAGES.BUDGET_LIVING_PREF
-                        );
-                    } else {
-                        respond({}, t(req.lang, 'confirmHavePlace'), STAGES.ACCOMMODATION_CHOICE);
-                    }
-                })
-                .catch(respondError);
-            break;
-        }
-
-        case STAGES.ACCOMMODATION_BOOKED_CHECK: {
-            nluExtraction.extractYesNo(message, 'whether the traveler has already booked the place they have in mind, as opposed to just having it in mind without booking it')
-                .then(function (booked) {
-                    if (booked === 'yes') {
-                        respond(
-                            { accommodationChoice: 'has_place_booked' },
-                            t(req.lang, 'placeNameAsk'),
-                            STAGES.ACCOMMODATION_CONFIRM
-                        );
-                    } else if (booked === 'no') {
-                        respond(
-                            { accommodationChoice: 'has_place_in_mind' },
-                            t(req.lang, 'placeNameAsk'),
-                            STAGES.ACCOMMODATION_CONFIRM
-                        );
-                    } else {
-                        respond({}, t(req.lang, 'confirmBookedChoice'), STAGES.ACCOMMODATION_BOOKED_CHECK);
-                    }
-                })
-                .catch(respondError);
-            break;
-        }
-
-        case STAGES.ACCOMMODATION_CONFIRM: {
-            var existingCandidates = tripBrief.accommodationCandidates || [];
-            var picked = existingCandidates.length ? pickFromList(existingCandidates, message) : undefined;
-
-            if (picked) {
-                var extractedFields = { accommodation: Object.assign({}, picked, { Source: 'user-provided' }) };
-                var afterConfirm = nextOtherPrefQuestion(Object.assign({}, tripBrief, extractedFields), req.lang);
-                if (afterConfirm) {
-                    respond(extractedFields, t(req.lang, 'gotItThenQuestion', placeNames.placeLabel(picked, req.lang), afterConfirm.question), STAGES.OTHER_PREFS);
-                } else {
-                    respond(extractedFields, t(req.lang, 'gotItReadyNoQuestions', placeNames.placeLabel(picked, req.lang)), STAGES.READY);
-                }
-            } else {
-                searchAndPresent(message);
+        return {
+            text: intro + '\n\n' + listing + '\n\n' + t(lang, 'accommodationListingOutro'),
+            fields: {
+                accommodationChoice: accommodationChoice,
+                accommodationCandidates: candidates,
+                accommodationAlternatives: alternatives,
+                accommodationAlternativesFetched: wantsAlternatives ? true : alreadyFetched
             }
-            break;
-        }
+        };
+    });
+}
 
-        case STAGES.BUDGET_LIVING_PREF: {
-            nluExtraction.extractOtherPrefs(message, "the traveler's lodging budget style (budget, mid-range, or luxury)")
-                .then(function (budgetPrefs) {
-                    var livingPrefFields = { livingPreference: message.trim() };
-                    if (budgetPrefs.budget) livingPrefFields.budget = budgetPrefs.budget;
+function isFilled(value) {
+    return value !== undefined && value !== null && value !== '';
+}
 
-                    var firstOtherQuestion = nextOtherPrefQuestion(Object.assign({}, tripBrief, livingPrefFields), req.lang);
-                    if (firstOtherQuestion) {
-                        respond(livingPrefFields, t(req.lang, 'gotItQuestion', firstOtherQuestion.question), STAGES.OTHER_PREFS);
-                    } else {
-                        // No hotel prompt during intake (see CLAUDE.md's
-                        // resolved accommodation-timing bug) — settling
-                        // accommodation happens on the Itinerary page after
-                        // the traveler has actually seen the generated spots
-                        // (POST /refine's REFINE_STAGES.PICK_ACCOMMODATION).
-                        respond(livingPrefFields, t(req.lang, 'willGenerateFirst'), STAGES.READY);
-                    }
-                })
-                .catch(respondError);
-            break;
-        }
+function missingFields(brief, fields) {
+    return fields.filter(function (field) { return !isFilled(brief[field]); });
+}
 
-        case STAGES.OTHER_PREFS: {
-            // The message being handled here is the traveler's answer to
-            // whichever question nextOtherPrefQuestion asked last turn — tripBrief
-            // hasn't been merged with this answer yet, so recomputing it now
-            // reliably recovers that same pending field. Passed through as
-            // extractOtherPrefs' context so an ambiguous answer (e.g. a bare
-            // place name) lands in the field actually being asked about instead
-            // of getting guessed across all seven (see CLAUDE.md Bugs).
-            var pendingQuestion = nextOtherPrefQuestion(tripBrief, req.lang);
-            nluExtraction.extractOtherPrefs(message, buildOtherPrefsContext(pendingQuestion, tripBrief))
-                .then(function (otherPrefFields) {
-                    return resolvePlacePointFields(otherPrefFields, tripBrief.destination, tripBrief.arrivalPoint, req.lang);
-                })
-                .then(function (otherPrefFields) {
-                    var mergedBrief = Object.assign({}, tripBrief, otherPrefFields);
-                    var otherQuestion = nextOtherPrefQuestion(mergedBrief, req.lang);
+var ACCOMMODATION_STATUS_BY_CHOICE = { has_place_booked: 'booked', has_place_in_mind: 'in_mind', no_place: 'none' };
+var ACCOMMODATION_CHOICE_BY_STATUS = { booked: 'has_place_booked', in_mind: 'has_place_in_mind', none: 'no_place' };
 
-                    if (otherQuestion) {
-                        respond(otherPrefFields, withResolvedPoints(otherPrefFields, otherQuestion.question, req.lang), STAGES.OTHER_PREFS);
-                    } else if (mergedBrief.accommodationChoice === 'no_place') {
-                        // No hotel prompt during intake (see CLAUDE.md's
-                        // resolved accommodation-timing bug) — settling
-                        // accommodation happens on the Itinerary page after
-                        // the traveler has actually seen the generated spots
-                        // (POST /refine's REFINE_STAGES.PICK_ACCOMMODATION).
-                        respond(otherPrefFields, withResolvedPoints(otherPrefFields, t(req.lang, 'willGenerateFirst'), req.lang), STAGES.READY);
-                    } else {
-                        respond(otherPrefFields, withResolvedPoints(otherPrefFields, t(req.lang, 'readyToGenerate'), req.lang), STAGES.READY);
-                    }
-                })
-                .catch(respondError);
-            break;
-        }
+// The chat so far as /nlu/converse expects it: the last few messages the
+// client sent (`history`, oldest first, without the current one), then the
+// current message. The trip state the LLM sees is the server's own: the
+// brief, what's missing and the lodging status.
+function buildConverseRequest(message, history, tripBrief, candidates, lang) {
+    var messages = (Array.isArray(history) ? history : [])
+        .filter(function (m) { return m && (m.sender === 'user' || m.sender === 'bot') && typeof m.text === 'string' && m.text.trim(); })
+        .slice(-INTAKE_HISTORY_LIMIT)
+        .map(function (m) { return { role: m.sender === 'user' ? 'traveler' : 'assistant', content: m.text.trim().slice(0, INTAKE_MAX_MESSAGE_LENGTH) }; });
+    messages.push({ role: 'traveler', content: message.slice(0, INTAKE_MAX_MESSAGE_LENGTH) });
 
-        case STAGES.READY:
-        default: {
-            // A correction after the last question ("出发地是延吉机场") lands
-            // here, so arrival/departure answers get resolved to a real point
-            // the same way OTHER_PREFS does, not stored as raw text.
-            nluExtraction.extractOtherPrefs(message)
-                .then(function (otherPrefFields) {
-                    return resolvePlacePointFields(otherPrefFields, tripBrief.destination, tripBrief.arrivalPoint, req.lang);
-                })
-                .then(function (otherPrefFields) {
-                    respond(otherPrefFields, withResolvedPoints(otherPrefFields, t(req.lang, 'readyToGenerate'), req.lang), STAGES.READY);
-                })
-                .catch(respondError);
-            break;
-        }
+    var brief = {};
+    ['destination', 'duration', 'startDate', 'numOfTravelers', 'budget', 'pace', 'transportMode'].forEach(function (field) {
+        if (isFilled(tripBrief[field])) brief[field] = tripBrief[field];
+    });
+    if (tripBrief.destinationNames) {
+        brief.destinationEn = tripBrief.destinationNames.en;
+        brief.destinationZh = tripBrief.destinationNames.zh;
     }
+    ['arrivalPoint', 'departurePoint'].forEach(function (field) {
+        var label = placeNames.placeLabel(tripBrief[field], lang);
+        if (label) brief[field] = label;
+    });
+
+    var optional = missingFields(tripBrief, INTAKE_OPTIONAL_FIELDS);
+    if (!tripBrief.accommodationChoice && !tripBrief.accommodation) optional.push('accommodation');
+
+    return {
+        lang: lang === 'zh' ? 'zh' : 'en',
+        messages: messages,
+        brief: brief,
+        missing: { required: missingFields(tripBrief, INTAKE_REQUIRED_FIELDS), optional: optional },
+        accommodation: {
+            status: tripBrief.accommodation ? 'booked' : (ACCOMMODATION_STATUS_BY_CHOICE[tripBrief.accommodationChoice] || null),
+            name: tripBrief.accommodation ? placeNames.placeLabel(tripBrief.accommodation, lang) : null
+        },
+        candidates: candidates.slice(0, INTAKE_MAX_CANDIDATES).map(function (c) {
+            return { name: placeNames.placeLabel(c, lang), address: placeNames.placeAddress(c, lang) || '' };
+        })
+    };
+}
+
+// Used when /nlu/converse fails: rule-based extraction (no LLM call) in the
+// same shape the LLM would have answered, with no reply of its own, so the
+// rest of the turn runs unchanged and ends with a canned question.
+function fallbackTurn(message) {
+    var updates = ruleBasedExtraction.extractOtherPrefs(message);
+    var destination = ruleBasedExtraction.extractDestination(message);
+    if (destination) updates.destination = destination;
+    return { reply: null, briefUpdates: updates, accommodation: {}, intent: 'info', isFallback: true };
+}
+
+function todayIso() {
+    return new Date().toISOString().slice(0, 10);
+}
+
+// DS-Service already keeps only known fields with valid values; this applies
+// the product's own limits on top (trip length, group size, no start date in
+// the past) and says so in the reply when it drops one, so a value the
+// traveler gave never silently disappears. arrivalPoint/departurePoint come
+// back separately: they still need an Amap lookup.
+function checkBriefUpdates(raw, intent) {
+    var fields = {};
+    var points = {};
+    var notes = [];
+    if (!raw || typeof raw !== 'object' || intent === 'off_topic') return { fields: fields, points: points, notes: notes };
+
+    if (intent !== 'multi_city' && typeof raw.destination === 'string' && raw.destination.trim()) {
+        fields.destination = raw.destination.trim();
+        var en = typeof raw.destinationEn === 'string' && raw.destinationEn.trim();
+        var zh = typeof raw.destinationZh === 'string' && raw.destinationZh.trim();
+        fields.destinationNames = en && zh ? { en: en, zh: zh } : null;
+    }
+
+    var duration = Number(raw.duration);
+    if (Number.isInteger(duration) && duration >= 1) {
+        if (duration <= MAX_TRIP_DAYS) fields.duration = duration;
+        else notes.push(['tripTooLong', MAX_TRIP_DAYS]);
+    }
+    var travelers = Number(raw.numOfTravelers);
+    if (Number.isInteger(travelers) && travelers >= 1 && travelers <= MAX_TRAVELERS) fields.numOfTravelers = travelers;
+
+    if (typeof raw.startDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.startDate)) {
+        if (raw.startDate >= todayIso()) fields.startDate = raw.startDate;
+        else notes.push(['startDateInPast']);
+    }
+
+    Object.keys(INTAKE_ENUMS).forEach(function (field) {
+        if (INTAKE_ENUMS[field].includes(raw[field])) fields[field] = raw[field];
+    });
+
+    ['arrivalPoint', 'arrivalPointEn', 'departurePoint', 'departurePointEn'].forEach(function (field) {
+        if (typeof raw[field] === 'string' && raw[field].trim()) points[field] = raw[field].trim();
+    });
+    return { fields: fields, points: points, notes: notes };
+}
+
+// What the turn means for lodging. A pick from the candidates on screen
+// wins; then "not booked" (suggestions come after generation, on the
+// Itinerary page); then a named place, which starts an Amap search. The
+// number-or-name pickFromList match is only used when the LLM call failed:
+// with the LLM it would misread an answer like "3 days" as candidate 3.
+function resolveAccommodationTurn(turn, message, tripBrief, candidates, lang) {
+    var accommodation = turn.accommodation || {};
+    var picked = null;
+    if (candidates.length) {
+        if (accommodation.pickedIndex) picked = candidates[accommodation.pickedIndex - 1] || null;
+        if (!picked && turn.isFallback) picked = pickFromList(candidates, message) || null;
+    }
+    if (picked) {
+        return Promise.resolve({
+            text: '',
+            fields: {
+                accommodation: Object.assign({}, picked, { Source: 'user-provided' }),
+                accommodationChoice: tripBrief.accommodationChoice || 'has_place_booked',
+                accommodationCandidates: null
+            }
+        });
+    }
+    if (accommodation.status === 'none') {
+        return Promise.resolve({ text: '', fields: { accommodationChoice: 'no_place', accommodationCandidates: null } });
+    }
+    var choice = ACCOMMODATION_CHOICE_BY_STATUS[accommodation.status] || null;
+    if (accommodation.name) {
+        var briefForSearch = Object.assign({}, tripBrief, turn.destinationUpdate || {});
+        return presentAccommodationCandidates(accommodation.name, briefForSearch, choice || tripBrief.accommodationChoice || 'has_place_booked', lang);
+    }
+    return Promise.resolve({ text: '', fields: choice ? { accommodationChoice: choice } : {} });
+}
+
+// The reply for a turn without one from the LLM: the question for the next
+// missing required detail, or the ready line.
+function fallbackReply(brief, lang) {
+    var missing = missingFields(brief, INTAKE_REQUIRED_FIELDS);
+    return missing.length ? t(lang, INTAKE_FALLBACK_QUESTION_KEYS[missing[0]]) : t(lang, 'readyToGenerate');
+}
+
+// Trip intake: one conversational turn. DS-Service's /nlu/converse writes
+// the reply and picks up the trip details from the conversation; this route
+// checks those details against the product's limits, resolves places with
+// Amap, adds what was matched to the reply, and reports whether the brief
+// has what generation needs (`ready`). Stateless like the rest of /trip: the
+// client sends the brief and the recent chat each turn. See CLAUDE.md,
+// "Job-ready plan", step 1, for the design.
+router.post('/intake', function (req, res) {
+    var lang = req.lang;
+    var message = typeof req.body.message === 'string' ? req.body.message.trim() : '';
+    if (!message) return res.status(400).json({ message: t(lang, 'intakeEmptyMessage') });
+    var tripBrief = req.body.tripBrief && typeof req.body.tripBrief === 'object' ? req.body.tripBrief : {};
+    var candidates = Array.isArray(tripBrief.accommodationCandidates) ? tripBrief.accommodationCandidates : [];
+
+    nluExtraction.converse(buildConverseRequest(message, req.body.history, tripBrief, candidates, lang))
+        .catch(function (err) {
+            console.error('Intake conversation failed, falling back to a canned question:', err.message);
+            return fallbackTurn(message);
+        })
+        .then(function (turn) {
+            var checked = checkBriefUpdates(turn.briefUpdates, turn.intent);
+            var fields = checked.fields;
+            // The same destination repeated without both names would
+            // otherwise wipe the names intake already has.
+            if (fields.destination === tripBrief.destination && !fields.destinationNames) {
+                delete fields.destination;
+                delete fields.destinationNames;
+            }
+            turn.destinationUpdate = fields.destination ? { destination: fields.destination } : null;
+            var destination = fields.destination || tripBrief.destination;
+
+            return Promise.all([
+                resolvePlacePointFields(checked.points, destination, tripBrief.arrivalPoint, lang),
+                resolveAccommodationTurn(turn, message, tripBrief, candidates, lang)
+            ]).then(function (results) {
+                var points = results[0];
+                var lodging = results[1];
+                Object.assign(fields, points, lodging.fields);
+                var merged = Object.assign({}, tripBrief, fields);
+                var ready = missingFields(merged, INTAKE_REQUIRED_FIELDS).length === 0;
+
+                // "Just plan it": the optional details the traveler skipped
+                // get the defaults, shown on the brief's chips.
+                if (turn.intent === 'ready' && ready) {
+                    Object.keys(INTAKE_DEFAULTS).forEach(function (field) {
+                        if (!isFilled(merged[field])) fields[field] = INTAKE_DEFAULTS[field];
+                    });
+                }
+
+                var parts = [turn.reply || fallbackReply(merged, lang)];
+                var resolved = describeResolvedPoints(points, lang);
+                if (resolved) parts.push(t(lang, 'resolvedPointsNote', resolved));
+                checked.notes.forEach(function (note) { parts.push(t.apply(null, [lang].concat(note))); });
+                if (lodging.text) parts.push(lodging.text);
+
+                res.json({ reply: parts.join('\n\n'), extractedFields: fields, ready: ready });
+            });
+        })
+        .catch(function (err) {
+            console.error('Trip intake error:', err);
+            res.status(502).json({ message: t(lang, 'intakeGenericError') });
+        });
 });
 
 // Real itinerary generation via Services/spotSourcing.js (DS-Service) +
@@ -707,9 +712,7 @@ router.post('/refine', function (req, res) {
             // plain pickFromList match against the candidate list just
             // presented, same mechanism (and same statelessness workaround:
             // the client must resend accommodationCandidates every turn,
-            // mirroring how /trip/intake already makes the client resend
-            // accommodationCandidates/accommodationSuggestions) as
-            // STAGES.ACCOMMODATION_CONFIRM above.
+            // the way /trip/intake gets them back on the trip brief).
             var candidates = req.body.accommodationCandidates || [];
             var picked = pickFromList(candidates, message);
 

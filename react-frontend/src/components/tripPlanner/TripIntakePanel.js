@@ -9,9 +9,12 @@ import AccommodationMap from './AccommodationMap';
 import { ENUM_OPTION_KEYS } from '../../i18n/enumOptionKeys';
 import destinationLabel from '../../i18n/destinationLabel';
 import { placeLabel } from '../../i18n/placeLabel';
+import { isBriefReady } from './intakeFields';
 import './TripIntakePanel.css';
 
-const REQUIRED_FIELDS = ['destination', 'duration', 'startDate', 'numOfTravelers', 'budget', 'pace', 'transportMode', 'arrivalPoint', 'departurePoint'];
+// The Trip Brief's chips, in display order. Only the first four are needed
+// to generate (see intakeFields.js); the rest are optional.
+const BRIEF_FIELDS = ['destination', 'duration', 'startDate', 'numOfTravelers', 'budget', 'pace', 'transportMode', 'arrivalPoint', 'departurePoint'];
 
 // Unlike the other chips, these resolve to a real-world place object
 // ({ Name, Address, Latitude, Longitude }, see Node/APIs/trip.js's
@@ -73,18 +76,14 @@ const TripIntakePanel = () => {
     }
   }, [messages, isOpen]);
 
-  // Gated on the full intake stage machine reaching "ready" (see CLAUDE.md,
-  // "Planned: Lodging Flow") rather than just these four chips, so the
-  // accommodation step can't be skipped by generating early.
-  const canGenerate = tripBrief.intakeStage === 'ready';
+  // On once the required details are in, from the chat or typed into a
+  // chip. Lodging is optional: it's settled after generation if not here.
+  const canGenerate = isBriefReady(tripBrief);
 
-  // The map is a reveal, not always-on: it only mounts once there's an actual
-  // candidate list to show, alongside the matching chat prompt.
-  // (suggest_accommodation no longer occurs — see CLAUDE.md's resolved
-  // accommodation-timing bug; hotel suggestion now happens post-generation
-  // on the Itinerary page instead.)
-  const stage = tripBrief.intakeStage;
-  const mapLocations = stage === 'accommodation_confirm' ? tripBrief.accommodationCandidates : null;
+  // The map is a reveal, not always-on: it shows while the traveler is
+  // picking from hotel candidates, and closes once one is picked (the
+  // backend clears the list).
+  const mapLocations = tripBrief.accommodationCandidates;
   const showMap = Array.isArray(mapLocations) && mapLocations.length > 0;
 
   const handleSubmit = (e) => {
@@ -120,8 +119,8 @@ const TripIntakePanel = () => {
       .catch(() => {});
   };
 
-  // Tapping a marker picks it the same way typing its name in chat would —
-  // it goes through the same pickFromList matching on the backend. Wrapped
+  // Tapping a marker picks it the same way typing its name in chat would:
+  // the conversation matches the name to the candidate on screen. Wrapped
   // in useCallback so AccommodationMap's marker effect (which depends on
   // this) doesn't rebuild markers on every keystroke-driven re-render.
   const handleLocationSelect = useCallback((location) => {
@@ -177,7 +176,7 @@ const TripIntakePanel = () => {
 
           <div className="trip-brief">
             <h4>{t('intake.tripBrief')}</h4>
-            {REQUIRED_FIELDS.map((field) => (
+            {BRIEF_FIELDS.map((field) => (
               <div
                 key={field}
                 className={`brief-chip ${tripBrief[field] ? 'filled' : 'empty'} ${PLACE_POINT_FIELDS.includes(field) ? 'read-only' : ''}`}
