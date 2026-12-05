@@ -7,6 +7,7 @@ import { logoutUser, getProfileInfo } from "../../actions/authAction";
 import { flushTripSave, resetTrip } from "../../actions/tripAction";
 import setAuthToken from "../../utils/setAuthToken";
 import LoginModal from '../auth/LoginModal';
+import { OPEN_LOGIN_EVENT } from '../../utils/openLogin';
 import LanguageSwitcher from './LanguageSwitcher';
 // style imports
 import { FaUserCircle } from 'react-icons/fa';
@@ -30,6 +31,14 @@ const Navbar = () => {
       setShowDropdown(false);
     }
   }, [dispatch]);
+
+  // Other components (the chatbot, when a guest runs out of free messages)
+  // ask for the login modal through this event; see utils/openLogin.js.
+  useEffect(() => {
+    const open = () => setShowLoginModal(true);
+    window.addEventListener(OPEN_LOGIN_EVENT, open);
+    return () => window.removeEventListener(OPEN_LOGIN_EVENT, open);
+  }, []);
 
   // Close dropdown when clicking outside
   useEffect(() => {

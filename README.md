@@ -54,6 +54,8 @@ EMAILPASS=<nodemailer SendinBlue account password>
 REGION_OVERRIDE=<cn | intl: force the visitor region for local testing, see "How Maps Work">
 TRUST_PROXY=<number of reverse-proxy hops in front of the API when deployed, usually 1>
 FRONTEND_URL=<base URL for links in emails; defaults to http://localhost:3000>
+CHATBOT_GUEST_DAILY_LIMIT=<chatbot messages per guest IP per day, default 5>
+CHATBOT_USER_DAILY_LIMIT=<chatbot messages per logged-in user per day, default 50>
 ```
 
 Run the server:
@@ -175,6 +177,17 @@ Every screen, server reply and email is in English or Simplified Chinese, never 
 - **Frontend copy** lives in `react-frontend/src/i18n/locales/{en,zh}/translation.json`; **server text and emails** in `Node/Utils/i18n.js`, picked by the request's `Accept-Language` header, which the frontend keeps in sync with the UI language.
 - **Data shown to travelers** comes in both languages where possible: spots carry `NameZh`/`StreetAddressZh` from DS-Service, and a trip's destination carries `destinationNames: { en, zh }` from the intake's NLU call, so "哈尔滨" shows as "Harbin" in English.
 - Tests in both projects fail if the English and Chinese catalogs drift apart or the code asks for a key that doesn't exist.
+
+## Travel Assistant chatbot
+
+The floating "Need help?" widget (`react-frontend/src/components/llmChat/LLMChatBot.js`) answers free-form travel questions through DS-Service's LLM, in the visitor's language. Every message is a paid LLM call, so usage is capped per day (`Node/APIs/dsservice.js`):
+
+- **Guests** get 5 messages a day per IP address (`CHATBOT_GUEST_DAILY_LIMIT`). After that, the widget asks them to log in, keeps their unsent question in the input box, and opens the login dialog from a button.
+- **Logged-in users** get 50 a day (`CHATBOT_USER_DAILY_LIMIT`), and their conversation is saved to their account (`DB_Models/DB_ChatHistory.js`, newest 100 messages).
+- **A guest's conversation carries over:** it's kept in the browser, then moved into the account when they log in, the same way a guest's trip is.
+- A failed LLM call doesn't use up a message, and questions are limited to 1,000 characters.
+
+Counts are kept in memory, so they reset when the server restarts; that's fine for a single small server, and moves to Redis if it ever runs on more than one.
 
 ## How Maps Work
 

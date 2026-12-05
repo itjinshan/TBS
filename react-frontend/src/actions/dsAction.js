@@ -1,41 +1,20 @@
-import errorPayload from "../utils/errorPayload";
-import { 
-    SET_LLM_RESPONSE,
-    LLM_ERRORS,
-    GET_ERRORS,
-    RESET_LLM_RESPONSE
-     } from "./types";
 import axios from "axios";
 
-// General LLM chat
-//
-export const getLLMChat = (chatQuery) => dispatch => {
-    axios
-        .post("/dsservice", chatQuery)
-        .then(res => {
-            dispatch(setLLMResponse(res));
-        })
-        .catch(err => {
-            dispatch({
-                type: LLM_ERRORS,
-            });
-            dispatch({
-                type: GET_ERRORS,
-                payload: errorPayload(err)
-            });
-        }
-        );
-};
+// The floating "Need help?" chatbot (components/llmChat/LLMChatBot.js).
+// These return promises rather than going through Redux: the conversation
+// is the widget's own state, and it needs each reply's status (a 429 means
+// the daily allowance is used up) to decide what to show.
 
-export const setLLMResponse = (res) => {
-    return {
-        type: SET_LLM_RESPONSE,
-        payload: res
-    };
-};
+// One message. Resolves with { content, remaining }; rejects with the axios
+// error, whose response carries { code, message } for a 429.
+export const sendChatMessage = (query) =>
+    axios.post("/dsservice", { query }).then((res) => res.data);
 
-export const resetLLMResponse = () => {
-    return {
-        type: RESET_LLM_RESPONSE
-    };
-};
+// A logged-in user's saved conversation: [{ sender, text }], oldest first.
+export const fetchChatHistory = () =>
+    axios.get("/dsservice/history").then((res) => res.data.messages || []);
+
+// Moves a guest's conversation into the account that just logged in, and
+// resolves with the account's full history afterwards.
+export const claimGuestChat = (messages) =>
+    axios.post("/dsservice/history/claim", { messages }).then((res) => res.data.messages || []);

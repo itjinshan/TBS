@@ -230,7 +230,12 @@
     "placeholder": "Type your message…",
     "send": "Send",
     "greeting": "Hello! I can help you plan travel itineraries. How can I help you today?",
-    "failed": "Sorry, I couldn't process your request. Please try again."
+    "failed": "Sorry, I couldn't process your request. Please try again.",
+    "loginRequired": "You've used today's free messages. Log in to keep chatting; this conversation will be saved to your account.",
+    "logIn": "Log in",
+    "dailyLimit": "You've reached today's message limit. Please come back tomorrow.",
+    "guestRemaining_one": "{{count}} free message left today. Log in for more.",
+    "guestRemaining_other": "{{count}} free messages left today. Log in for more."
   },
   "home": {
     "featured": {

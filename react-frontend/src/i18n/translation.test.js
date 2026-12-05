@@ -45,7 +45,9 @@ test('every literal key passed to t() or stored as a textKey exists', () => {
     // and translated at render time. Template-literal keys are checked by
     // the tests below instead.
     for (const match of code.matchAll(/(?:\bt\(\s*|\btextKey:\s*)(['"])([A-Za-z0-9_.]+)\1/g)) {
-      if (!enKeys.has(match[2])) missing.push(`${path.relative(srcDir, file)}: ${match[2]}`);
+      // A plural key exists as key_one/key_other (i18next count plurals).
+      const exists = enKeys.has(match[2]) || (enKeys.has(`${match[2]}_one`) && enKeys.has(`${match[2]}_other`));
+      if (!exists) missing.push(`${path.relative(srcDir, file)}: ${match[2]}`);
     }
   }
   expect(missing).toEqual([]);
