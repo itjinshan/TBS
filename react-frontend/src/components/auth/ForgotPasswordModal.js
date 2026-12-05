@@ -15,7 +15,6 @@ import {
 } from "@mui/material";
 import CloseIcon from '@mui/icons-material/Close';
 import TBSLogo from "../../images/tbs_logo.png";
-import RegisterModal from './RegisterModal';
 import "./LoginModal.css"; // Reusing the same CSS
 
 class ForgotPasswordModal extends Component {
@@ -25,7 +24,6 @@ class ForgotPasswordModal extends Component {
       Email: "",
       errors: {},
       open: props.open,
-      onClose: props.onClose(), // Controlled by parent
       registerOpen: false,
     };
     this.onChange = this.onChange.bind(this);
@@ -70,7 +68,7 @@ class ForgotPasswordModal extends Component {
   }
 
   render() {
-    const { open, onClose, errors, showRegisterOpen } = this.state;
+    const { open, errors, showRegisterOpen } = this.state;
     const { forgetStatus, forgetStatusMSG } = this.props.auth;
     const { t } = this.props;
 
@@ -129,16 +127,15 @@ class ForgotPasswordModal extends Component {
 
             {/* Footer Links */}
             <div className="other-footer-links">
-              <a
-                href="#"
-                className="link"
+              <button type="button"
+                className="link-button"
                 onClick={(e) => {
                   e.preventDefault();
                   this.props.returnToLoginClick();
                 }}
               >
                 {t('auth.forgotPassword.backToLogin')}
-              </a>
+              </button>
             </div>
           </DialogContent>
         </Dialog>

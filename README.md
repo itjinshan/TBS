@@ -1,5 +1,7 @@
 # TBS — Travel Buddy Service
 
+[![CI](https://github.com/itjinshan/TBS/actions/workflows/ci.yml/badge.svg)](https://github.com/itjinshan/TBS/actions/workflows/ci.yml)
+
 TBS is a MERN-stack travel-planning application. Users chat through a trip-intake flow, and the app builds out a day-by-day itinerary for their destination. It consists of a React single-page frontend backed by an Express/MongoDB API, which in turn calls the separate [DS-Service](https://github.com/itjinshan/DS-Service) backend for LLM-powered trip planning and destination data.
 
 ## What it does
@@ -88,6 +90,15 @@ REACT_APP_GOOGLE_MAPS_MAP_ID=<optional: Google map ID; defaults to DEMO_MAP_ID>
 The dev server proxies API requests to `http://localhost:6666` (the `Node/` backend above), so the backend should be running first.
 
 Other available scripts: `npm run build` (production build), `npm test` (test runner; includes `src/i18n/translation.test.js`, which fails if the English and Chinese catalogs drift apart or the code uses a translation key that doesn't exist).
+
+## Continuous integration
+
+Every pull request and every push to `main` runs `.github/workflows/ci.yml` on GitHub Actions, with one job per project in parallel:
+
+- **Backend:** `npm ci`, then `npm test` (Node's built-in test runner).
+- **Frontend:** `npm ci`, `npm test` and `npm run build` with `CI=true`, so any ESLint warning fails the build.
+
+All tests stub the outside world (DS-Service, the LLM, Amap, email, MongoDB), so CI needs no secrets and never spends money. `react-frontend/.npmrc` sets `legacy-peer-deps=true`: Create React App 5 and i18next declare conflicting optional TypeScript peers, the app has no TypeScript, and without it `npm ci` refuses to install.
 
 ## Project structure
 

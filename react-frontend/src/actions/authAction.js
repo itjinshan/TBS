@@ -3,7 +3,6 @@ import errorPayload from "../utils/errorPayload";
 import {
     AUTH_ERRORS,
     SET_CURRENT_USER,
-    GET_PROFILE_INFO,
     PROFILE_LOADING,
     FORGET_STATUS,
     RESET_STATUS,

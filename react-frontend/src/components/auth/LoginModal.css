@@ -157,6 +157,23 @@
   text-decoration: underline !important;
 }
 
+/* In-modal actions (forgot password, sign up, back to login, resend) are
+   buttons, since they act instead of navigating, styled to read as links. */
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: #667eea;
+  cursor: pointer;
+  text-align: left;
+}
+
+.link-button:hover,
+.link-button:focus-visible {
+  text-decoration: underline;
+}
+
 /* Error States */
 .Mui-error .MuiOutlinedInput-notchedOutline {
   border-color: #f44336 !important;
