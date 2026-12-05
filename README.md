@@ -38,7 +38,7 @@ cd Node
 npm install
 ```
 
-Create a `.env` file in `Node/`:
+Create a `.env` file in `Node/` (`Node/.env.example` lists every setting with a comment):
 
 ```
 PORT=6666
@@ -78,7 +78,7 @@ npm install
 npm start
 ```
 
-Create a `.env.local` file in `react-frontend/`:
+Create a `.env.local` file in `react-frontend/` (see `react-frontend/.env.example`):
 
 ```
 REACT_APP_AMAP_KEY=<Amap JS API key, for maps of destinations in mainland China>
@@ -90,6 +90,34 @@ REACT_APP_GOOGLE_MAPS_MAP_ID=<optional: Google map ID; defaults to DEMO_MAP_ID>
 The dev server proxies API requests to `http://localhost:6666` (the `Node/` backend above), so the backend should be running first.
 
 Other available scripts: `npm run build` (production build), `npm test` (test runner; includes `src/i18n/translation.test.js`, which fails if the English and Chinese catalogs drift apart or the code uses a translation key that doesn't exist).
+
+## Deploying
+
+In a deployment, **one TBS server serves both the site and its API**. With `SERVE_FRONTEND=true`, `Node/app.js` serves the built React app (`react-frontend/build`) and answers every page path (`/itinerary`, `/history`, ...) with its `index.html`, so the browser's relative API calls (`/trip/...`, `/auth/...`) reach the same origin: no CORS setup and one service to host. DS-Service runs as a second service that only TBS calls, server to server, plus one MongoDB database for each (e.g. two databases on one MongoDB Atlas free cluster).
+
+**Build and start (TBS):**
+
+```bash
+cd Node
+npm ci
+npm run build:frontend   # installs and builds react-frontend; REACT_APP_* values must be set here, at build time
+SERVE_FRONTEND=true npm start
+```
+
+**Settings to set on the host** (beyond the ones in `Node/.env.example`):
+- `SERVE_FRONTEND=true`
+- `TRUST_PROXY=1`, or the number of proxies in front of the server. Without it, every visitor looks like the proxy: the map-region check, the login rate limiter and the chatbot's guest limit all go by the visitor's IP.
+- `FRONTEND_URL` set to the site's public address, so links in emails point there
+- new secrets, not the development ones
+- `DS_SERVICE_BASEURL` set to DS-Service's address
+
+**Health check:** `GET /healthz` returns `200 {"status":"ok"}` when the database is connected, `503` otherwise. Point the host's health check or an uptime monitor at it.
+
+**Caching:** files under `static/` have a content hash in their names and are cached for a year; `index.html` is always revalidated, so a new deploy shows up on the next visit. Responses are gzip-compressed.
+
+**Map keys:** add the production domain to the Amap JS key's allow-list and the Google Maps browser key's website restrictions. The keys are built into the public JavaScript bundle, so these restrictions are what protect them.
+
+**Hosting choice (not made yet):** the product is for mainland China first, so the host has to load quickly from there without an ICP filing (Hong Kong or Singapore). Google Cloud domains are blocked there. The options considered are in `CLAUDE.md` under the job-ready plan's deployment step.
 
 ## Continuous integration
 
@@ -104,7 +132,8 @@ All tests stub the outside world (DS-Service, the LLM, Amap, email, MongoDB), so
 
 ```
 Node/
-  index.js               App entry point
+  app.js                  The Express app: middleware, routes, serving the built frontend
+  index.js                Entry point: connects MongoDB, starts the server
   APIs/                   Route handlers (auth, trip, DS-Service proxy)
   Config/                 JWT generation, Passport setup
   DB_Models/              Mongoose schemas (User, Trip)
