@@ -235,7 +235,7 @@
   "home": {
     "featured": {
       "title": "Featured Destinations",
-      "subtitle": "Explore our most popular travel spots",
+      "subtitle": "A few places to start dreaming about",
       "explore": "Explore"
     },
     "destinations": {
@@ -265,41 +265,39 @@
       }
     },
     "why": {
-      "title": "Why Choose Our Travel Services",
-      "coverage": {
-        "title": "Global Coverage",
-        "body": "Access to thousands of destinations worldwide"
+      "title": "Why plan with Eazigo",
+      "chat": {
+        "title": "Plan by chatting",
+        "body": "Tell us where, when and how you like to travel, in Chinese or English. Your trip brief fills in as you talk."
       },
-      "prices": {
-        "title": "Best Prices",
-        "body": "Price match guarantee on all bookings"
+      "byArea": {
+        "title": "Days that make sense on a map",
+        "body": "Spots are grouped by area, so each day stays in one part of town instead of zigzagging across it."
       },
-      "support": {
-        "title": "24/7 Support",
-        "body": "Our travel experts are always available"
+      "adjust": {
+        "title": "Easy to adjust",
+        "body": "Drag spots between days, or ask the chat to swap one out. Routes update as you go."
       },
-      "safety": {
-        "title": "Safe Travel",
-        "body": "Your safety is our top priority"
+      "maps": {
+        "title": "Maps for China and beyond",
+        "body": "Trips in China are shown on Amap, and trips elsewhere on Google Maps where it is available."
       }
     },
-    "inspiration": {
-      "title": "Get Inspired",
-      "subtitle": "Discover travel stories from our community",
-      "blogs": {
-        "title": "Travel Blogs",
-        "body": "Read stories from fellow travelers",
-        "cta": "Explore Blogs"
+    "howItWorks": {
+      "title": "How it works",
+      "subtitle": "From an idea to a day-by-day plan",
+      "step": "Step {{number}}",
+      "tell": {
+        "title": "Tell us about your trip",
+        "body": "Destination, dates, budget and pace, in your own words."
       },
-      "tips": {
-        "title": "Travel Tips",
-        "body": "Expert advice for your journey",
-        "cta": "Get Tips"
+      "plan": {
+        "title": "Get a day-by-day plan",
+        "body": "Real attractions arranged into days, with photos and a route on the map."
       },
-      "deals": {
-        "title": "Hot Deals",
-        "body": "Limited-time offers",
-        "cta": "View Deals"
+      "adjust": {
+        "title": "Make it yours",
+        "body": "Swap, reorder and save. Your trip is kept even before you sign up."
       }
     }
   }

@@ -5,6 +5,18 @@ import { useTranslation } from "react-i18next";
 import TripIntakePanel from '../tripPlanner/TripIntakePanel';
 import './Home.css';
 
+// Homepage copy describes only what the planner really does today; see the
+// home.why / home.howItWorks keys in the translation catalogs.
+const WHY_FEATURES = [
+  { key: 'chat', icon: 'fa-comments' },
+  { key: 'byArea', icon: 'fa-map-location-dot' },
+  { key: 'adjust', icon: 'fa-up-down-left-right' },
+  { key: 'maps', icon: 'fa-map' }
+];
+const HOW_IT_WORKS_STEPS = ['tell', 'plan', 'adjust'];
+// Reuses the three colored card styles from Home.css.
+const STEP_CARD_STYLES = ['blog', 'tips', 'deals'];
+
 const Home = () => {
   const { t } = useTranslation();
 
@@ -106,53 +118,32 @@ const Home = () => {
         </div>
       </section>
 
-      {/* Why Choose Us */}
+      {/* Why plan with Eazigo: what the planner actually does */}
       <section className="why-choose-us">
         <h2>{t('home.why.title')}</h2>
         <div className="features-grid">
-          <div className="feature">
-            <i className="fas fa-globe"></i>
-            <h3>{t('home.why.coverage.title')}</h3>
-            <p>{t('home.why.coverage.body')}</p>
-          </div>
-          <div className="feature">
-            <i className="fas fa-dollar-sign"></i>
-            <h3>{t('home.why.prices.title')}</h3>
-            <p>{t('home.why.prices.body')}</p>
-          </div>
-          <div className="feature">
-            <i className="fas fa-headset"></i>
-            <h3>{t('home.why.support.title')}</h3>
-            <p>{t('home.why.support.body')}</p>
-          </div>
-          <div className="feature">
-            <i className="fas fa-shield-alt"></i>
-            <h3>{t('home.why.safety.title')}</h3>
-            <p>{t('home.why.safety.body')}</p>
-          </div>
+          {WHY_FEATURES.map(({ key, icon }) => (
+            <div key={key} className="feature">
+              <i className={`fas ${icon}`}></i>
+              <h3>{t(`home.why.${key}.title`)}</h3>
+              <p>{t(`home.why.${key}.body`)}</p>
+            </div>
+          ))}
         </div>
       </section>
 
-      {/* Travel Inspiration */}
+      {/* How it works */}
       <section className="travel-inspiration">
-        <h2>{t('home.inspiration.title')}</h2>
-        <p>{t('home.inspiration.subtitle')}</p>
+        <h2>{t('home.howItWorks.title')}</h2>
+        <p>{t('home.howItWorks.subtitle')}</p>
         <div className="inspiration-grid">
-          <div className="inspiration-card blog">
-            <h3>{t('home.inspiration.blogs.title')}</h3>
-            <p>{t('home.inspiration.blogs.body')}</p>
-            <button>{t('home.inspiration.blogs.cta')}</button>
-          </div>
-          <div className="inspiration-card tips">
-            <h3>{t('home.inspiration.tips.title')}</h3>
-            <p>{t('home.inspiration.tips.body')}</p>
-            <button>{t('home.inspiration.tips.cta')}</button>
-          </div>
-          <div className="inspiration-card deals">
-            <h3>{t('home.inspiration.deals.title')}</h3>
-            <p>{t('home.inspiration.deals.body')}</p>
-            <button>{t('home.inspiration.deals.cta')}</button>
-          </div>
+          {HOW_IT_WORKS_STEPS.map((key, index) => (
+            <div key={key} className={`inspiration-card ${STEP_CARD_STYLES[index]}`}>
+              <span className="step-label">{t('home.howItWorks.step', { number: index + 1 })}</span>
+              <h3>{t(`home.howItWorks.${key}.title`)}</h3>
+              <p>{t(`home.howItWorks.${key}.body`)}</p>
+            </div>
+          ))}
         </div>
       </section>
 

@@ -56,12 +56,20 @@ test('every stored trip value has a label', () => {
   expect(keys.filter((k) => !enKeys.has(k))).toEqual([]);
 });
 
-test('every homepage destination card has a title and subtitle', () => {
-  const ids = Object.keys(en.home.destinations);
+test('every homepage card built from a template key has its text', () => {
   const code = fs.readFileSync(path.join(__dirname, '../components/home/Home.js'), 'utf8');
-  const used = [...code.matchAll(/key: '([A-Za-z]+)'/g)].map((m) => m[1]);
-  expect(used.filter((id) => !ids.includes(id))).toEqual([]);
-  for (const id of ids) {
-    expect(enKeys.has(`home.destinations.${id}.title`) && enKeys.has(`home.destinations.${id}.subtitle`)).toBe(true);
-  }
+  const missing = [];
+  const expectKeys = (prefix, ids, fields) => ids.forEach((id) => fields.forEach((field) => {
+    if (!enKeys.has(`${prefix}.${id}.${field}`)) missing.push(`${prefix}.${id}.${field}`);
+  }));
+  // Destination cards: `{ key: 'bali', image: ... }`; feature cards:
+  // `{ key: 'chat', icon: ... }`; steps: HOW_IT_WORKS_STEPS = ['tell', ...].
+  const destinations = [...code.matchAll(/key: '(\w+)',\s*image:/g)].map((m) => m[1]);
+  const features = [...code.matchAll(/key: '(\w+)', icon:/g)].map((m) => m[1]);
+  const steps = [...(code.match(/HOW_IT_WORKS_STEPS = \[([^\]]*)\]/) || ['', ''])[1].matchAll(/'(\w+)'/g)].map((m) => m[1]);
+  expect(destinations.length && features.length && steps.length).toBeTruthy();
+  expectKeys('home.destinations', destinations, ['title', 'subtitle']);
+  expectKeys('home.why', features, ['title', 'body']);
+  expectKeys('home.howItWorks', steps, ['title', 'body']);
+  expect(missing).toEqual([]);
 });
