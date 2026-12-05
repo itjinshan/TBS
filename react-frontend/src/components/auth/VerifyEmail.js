@@ -59,10 +59,10 @@ class VerifyEmail extends Component {
                 PaperProps={{ style: { borderRadius: 16 } }}
             >
                 <div className="modal-header">
-                    <IconButton className="close-btn" onClick={this.handleClose} aria-label="close">
+                    <IconButton className="close-btn" onClick={this.handleClose} aria-label={t('common.close')}>
                         <CloseIcon />
                     </IconButton>
-                    <img src={TBSLogo} alt="Logo" className="modal-logo" />
+                    <img src={TBSLogo} alt={t('common.logoAlt')} className="modal-logo" />
                     <Typography className="modal-title">{t('auth.verifyEmail.title')}</Typography>
                 </div>
 

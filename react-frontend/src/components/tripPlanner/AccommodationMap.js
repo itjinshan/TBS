@@ -74,7 +74,7 @@ const AccommodationMap = ({ locations, onSelect }) => {
   return (
     <div className="accommodation-map">
       {provider && <div id={MAP_CONTAINER_ID} style={{ width: '100%', height: '100%' }} />}
-      {!mapView && <div className="accommodation-map-loading">Loading map…</div>}
+      {!mapView && <div className="accommodation-map-loading">{t('itinerary.loadingMap')}</div>}
     </div>
   );
 };

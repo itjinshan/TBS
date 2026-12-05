@@ -13,7 +13,7 @@ const Footer = () => {
     <footer className="footer">
       <div className="footer-container">
         <div className="footer-logo">
-          <img src={TBSLogo} alt="Eazigo Logo" />
+          <img src={TBSLogo} alt={t('common.logoAlt')} />
         </div>
 
         <div className="footer-links">
@@ -50,7 +50,7 @@ const Footer = () => {
             <a href="#" aria-label="Twitter"><FaTwitter className="social-icon" /></a>
           </div>
           <div className="social-row">
-            <a href="#" aria-label="Xiaohongshu"><SiXiaohongshu className="social-icon xiaohongshu" /></a>
+            <a href="#" aria-label={t('footer.xiaohongshu')}><SiXiaohongshu className="social-icon xiaohongshu" /></a>
             <a href="#" aria-label="Instagram"><FaInstagram className="social-icon" /></a>
           </div>
         </div>

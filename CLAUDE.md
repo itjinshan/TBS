@@ -51,7 +51,7 @@ Tech: React 19, Redux Toolkit + Redux Thunk, React Router v6, MUI + Emotion, axi
 
 **Maps:** components never call a map SDK directly. They draw through a small provider-agnostic view interface (`addMarker`/`addPolyline`/`fitTo`/`centerOn`/`destroy`, positions as `[lng, lat]`), documented at the top of `src/maps/amapView.js`. `src/maps/googleView.js` implements the same interface. `src/maps/useMapView.js` creates the view for whichever provider `src/maps/pickMapProvider.js` picks: Amap for mainland-China destinations; for overseas destinations, Google for visitors outside mainland China and no map for mainland visitors (map-licensing rules, see README "How Maps Work"). The visitor's region comes from `GET /region` (`Node/Utils/region.js`). Frontend env: `REACT_APP_GOOGLE_MAPS_KEY` (optional; without it overseas trips show no map) and `REACT_APP_GOOGLE_MAPS_MAP_ID` (optional, defaults to `DEMO_MAP_ID`).
 
-**Language parity (hard requirement):** every user-visible string, new or changed, must work in both English and Chinese: frontend copy through `react-i18next` (`src/i18n/locales/{en,zh}/translation.json`), backend text through `Node/Utils/i18n.js`'s `t()`. Never ship a literal English string in UI or response text. See the language-parity item under Pending Tasks → Bugs.
+**Language parity (hard requirement):** every user-visible string, new or changed, must work in both English and Chinese: frontend copy through `react-i18next` (`src/i18n/locales/{en,zh}/translation.json`), backend text through `Node/Utils/i18n.js`'s `t()`. Never ship a literal English string in UI or response text. Stored values with a fixed vocabulary (budget/pace/transportMode) are shown through `src/i18n/enumOptionKeys.js`, never raw. A canned chat line stored in Redux keeps a `textKey` (translated at render) rather than text, so it follows a language switch. Failed requests dispatch `utils/errorPayload.js`'s payload, never a literal fallback. `src/i18n/translation.test.js` fails on en/zh key drift or a key the code uses that doesn't exist. See the language-parity item under Pending Tasks → Bugs.
 
 **Conventions:** the frontend never talks to DS-Service directly — it goes through the `Node/` backend (`/dsservice/*`, `/trip/*` routes), which in turn calls DS-Service. If you're adding a UI feature that needs DS-Service data, the new/changed logic belongs in `Node/APIs/dsservice.js` (or a new route module) first, following DS-Service's contract, then wired up to the frontend through the existing proxy.
 
@@ -77,19 +77,20 @@ Actual defects — existing behavior is wrong, not just missing. Prioritized ahe
   - **The rule:** with Chinese selected, or by default for a visitor whose IP is in mainland China (`GET /region` → `cn`), every user-visible string is Chinese. With English selected, or by default outside mainland China, every string is English. An explicit pick in the language switcher wins over the IP default and persists. A page reload is acceptable when switching, if that's what it takes.
   - **Scope:** frontend UI copy, backend-generated text (chat replies, errors, emails), and data shown to the user (destination, spot, address and accommodation names; Trip Brief values).
   - **Already seen in testing:**
-    - the Trip Brief shows raw enum values `mid-range` / `relaxed` / `driving` in Chinese mode (`TripIntakePanel.js` renders `tripBrief[field]` as-is)
-    - the refine chat's opening line "Want to change anything about this plan? (yes/no)" is hardcoded English (`tripAction.js`'s `startRefinementConversation`)
+    - ~~frontend literals, raw Trip Brief enum values, the refine chat's opening line, fallback error messages, the homepage sections~~ — fixed in the frontend-literals PR, which also added `src/i18n/translation.test.js` (en/zh key parity, every `t()`/`textKey` key exists)
     - destination headings stay English ("Shanghai", "Lisbon")
     - spot names and addresses stay English when the `Zh` field is missing
-    - English literals: "Click marker to choose this hotel" (`Itinerary.js` popup), "Loading map…" (`AccommodationMap.js`), fallback `"An error occurred"` messages (`tripAction.js`, `authAction.js`)
+    - Amap place names (arrival/departure points, hotels) are Chinese-only, so they show in Chinese in English mode
     - the language default comes from the browser language (`i18n/index.js`, detection order `localStorage`, then `navigator`), not the IP region
+    - chat replies already shown stay in the language they arrived in after a switch (canned frontend lines use a `textKey` and do switch)
   - **Approach:**
     - Audit every component, action and reducer for literal strings.
     - Audit every `res.json`/`res.send` and email template on the backend for text not routed through `Utils/i18n.js`'s `t()`.
     - Translate stored enum values at render time; never show raw keys.
     - For names (destination, spots, places), show the `Zh`/English counterpart for the active language. Where one is missing, have DS-Service source it, or for the destination string, normalize it to both languages at intake (overlaps the DB-first Chinese-name backlog item below).
     - Make the IP region the default for `i18next` when there's no saved pick.
-    - Add a CI check that fails when `en`/`zh` `translation.json` keys drift apart.
+    - ~~Add a check that fails when `en`/`zh` `translation.json` keys drift apart~~ (done: `src/i18n/translation.test.js`; wire it into CI with the tests/CI task).
+    - **Remaining PRs:** (2) backend: every `res.json`/`res.send` and email template through `t()`; (3) names (destination, spots, Amap places) in the active language, plus the IP-region default.
   - Supersedes the "Translate the homepage sections below the hero" backlog item below.
 - **[P2, unconfirmed] A bare city name as the arrival/departure answer may get the same question asked again.** Seen once on 2026-12-02 (Harbin trip, departure answered "延吉"), alongside the now-fixed wrong-airport bug. Likely cause: the NLU extraction returns `departurePoint: null` for a city with no specific place, so `nextOtherPrefQuestion` asks again without saying why. Needs a real DS-Service NLU call to confirm. If confirmed, either take the city itself as the point or reply asking for the airport or station in that city.
 - **[P2] The refine chat ignores an edit request at the yes/no step and forgets earlier turns.** Reported 2026-12-02: "我想去冰雪大世界" as the first reply was re-asked as a yes/no question.

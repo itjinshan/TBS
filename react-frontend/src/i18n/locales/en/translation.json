@@ -4,7 +4,9 @@
     "myProfile": "My Profile",
     "tripHistory": "Trip History",
     "settings": "Settings",
-    "logout": "Logout"
+    "logout": "Logout",
+    "profilePhotoAlt": "Profile photo",
+    "userFallback": "Traveler"
   },
   "hero": {
     "title": "Discover Your Next Adventure",
@@ -105,6 +107,18 @@
         "success": "Your email has been verified. You can now log in.",
         "error": "Error verifying email. Please try again."
       }
+    },
+    "passwordPage": {
+      "newPassword": "New password",
+      "confirmPassword": "Confirm password",
+      "reset": {
+        "title": "Reset your password",
+        "submit": "Reset password"
+      },
+      "create": {
+        "title": "Create a password",
+        "submit": "Create password"
+      }
     }
   },
   "itinerary": {
@@ -141,8 +155,10 @@
       "toggle": "Toggle chat",
       "answerPlaceholder": "Type your answer…",
       "send": "Send",
-      "errorFallback": "Something went wrong. Please try again."
-    }
+      "errorFallback": "Something went wrong. Please try again.",
+      "opening": "Want to change anything about this plan? (yes/no)"
+    },
+    "chooseHotelHint": "Click the marker to choose this hotel"
   },
   "profile": {
     "notLoggedIn": {
@@ -198,6 +214,93 @@
     "privacyPolicy": "Privacy Policy",
     "termsOfService": "Terms of Service",
     "cookiePolicy": "Cookie Policy",
-    "copyright": "© {{year}} Eazigo. All rights reserved."
+    "copyright": "© {{year}} Eazigo. All rights reserved.",
+    "xiaohongshu": "Xiaohongshu"
+  },
+  "common": {
+    "close": "Close",
+    "logoAlt": "Eazigo logo"
+  },
+  "errors": {
+    "generic": "Something went wrong. Please try again."
+  },
+  "chatBot": {
+    "title": "Travel Assistant",
+    "open": "Need help?",
+    "placeholder": "Type your message…",
+    "send": "Send",
+    "greeting": "Hello! I can help you plan travel itineraries. How can I help you today?",
+    "failed": "Sorry, I couldn't process your request. Please try again."
+  },
+  "home": {
+    "featured": {
+      "title": "Featured Destinations",
+      "subtitle": "Explore our most popular travel spots",
+      "explore": "Explore"
+    },
+    "destinations": {
+      "bali": {
+        "title": "Bali, Indonesia",
+        "subtitle": "Tropical Paradise"
+      },
+      "paris": {
+        "title": "Paris, France",
+        "subtitle": "City of Love"
+      },
+      "tokyo": {
+        "title": "Tokyo, Japan",
+        "subtitle": "Vibrant Metropolis"
+      },
+      "newYork": {
+        "title": "New York, USA",
+        "subtitle": "The Big Apple"
+      },
+      "santorini": {
+        "title": "Santorini, Greece",
+        "subtitle": "Whitewashed Beauty"
+      },
+      "sydney": {
+        "title": "Sydney, Australia",
+        "subtitle": "Harbor City"
+      }
+    },
+    "why": {
+      "title": "Why Choose Our Travel Services",
+      "coverage": {
+        "title": "Global Coverage",
+        "body": "Access to thousands of destinations worldwide"
+      },
+      "prices": {
+        "title": "Best Prices",
+        "body": "Price match guarantee on all bookings"
+      },
+      "support": {
+        "title": "24/7 Support",
+        "body": "Our travel experts are always available"
+      },
+      "safety": {
+        "title": "Safe Travel",
+        "body": "Your safety is our top priority"
+      }
+    },
+    "inspiration": {
+      "title": "Get Inspired",
+      "subtitle": "Discover travel stories from our community",
+      "blogs": {
+        "title": "Travel Blogs",
+        "body": "Read stories from fellow travelers",
+        "cta": "Explore Blogs"
+      },
+      "tips": {
+        "title": "Travel Tips",
+        "body": "Expert advice for your journey",
+        "cta": "Get Tips"
+      },
+      "deals": {
+        "title": "Hot Deals",
+        "body": "Limited-time offers",
+        "cta": "View Deals"
+      }
+    }
   }
 }

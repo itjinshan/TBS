@@ -4,7 +4,9 @@
     "myProfile": "我的资料",
     "tripHistory": "行程历史",
     "settings": "设置",
-    "logout": "退出登录"
+    "logout": "退出登录",
+    "profilePhotoAlt": "头像",
+    "userFallback": "旅行者"
   },
   "hero": {
     "title": "探索你的下一段精彩旅程",
@@ -105,6 +107,18 @@
         "success": "您的邮箱已验证成功，现在可以登录了。",
         "error": "验证邮箱时出错，请重试。"
       }
+    },
+    "passwordPage": {
+      "newPassword": "新密码",
+      "confirmPassword": "确认密码",
+      "reset": {
+        "title": "重置密码",
+        "submit": "重置密码"
+      },
+      "create": {
+        "title": "设置密码",
+        "submit": "设置密码"
+      }
     }
   },
   "itinerary": {
@@ -141,8 +155,10 @@
       "toggle": "切换聊天面板",
       "answerPlaceholder": "输入你的回答…",
       "send": "发送",
-      "errorFallback": "出了点问题，请重试。"
-    }
+      "errorFallback": "出了点问题，请重试。",
+      "opening": "想调整这个计划的哪些部分吗？（是/否）"
+    },
+    "chooseHotelHint": "点击标记即可选择这家酒店"
   },
   "profile": {
     "notLoggedIn": {
@@ -198,6 +214,93 @@
     "privacyPolicy": "隐私政策",
     "termsOfService": "服务条款",
     "cookiePolicy": "Cookie 政策",
-    "copyright": "© {{year}} Eazigo。保留所有权利。"
+    "copyright": "© {{year}} Eazigo。保留所有权利。",
+    "xiaohongshu": "小红书"
+  },
+  "common": {
+    "close": "关闭",
+    "logoAlt": "Eazigo 标志"
+  },
+  "errors": {
+    "generic": "出了点问题，请重试。"
+  },
+  "chatBot": {
+    "title": "旅行助手",
+    "open": "需要帮助？",
+    "placeholder": "输入你的问题…",
+    "send": "发送",
+    "greeting": "你好！我可以帮你规划旅行行程。有什么可以帮你的吗？",
+    "failed": "抱歉，暂时无法处理你的请求，请重试。"
+  },
+  "home": {
+    "featured": {
+      "title": "精选目的地",
+      "subtitle": "看看最受欢迎的旅行地",
+      "explore": "去看看"
+    },
+    "destinations": {
+      "bali": {
+        "title": "印度尼西亚 · 巴厘岛",
+        "subtitle": "热带天堂"
+      },
+      "paris": {
+        "title": "法国 · 巴黎",
+        "subtitle": "浪漫之都"
+      },
+      "tokyo": {
+        "title": "日本 · 东京",
+        "subtitle": "活力都市"
+      },
+      "newYork": {
+        "title": "美国 · 纽约",
+        "subtitle": "大苹果"
+      },
+      "santorini": {
+        "title": "希腊 · 圣托里尼",
+        "subtitle": "蓝白之美"
+      },
+      "sydney": {
+        "title": "澳大利亚 · 悉尼",
+        "subtitle": "海港之城"
+      }
+    },
+    "why": {
+      "title": "为什么选择我们",
+      "coverage": {
+        "title": "覆盖全球",
+        "body": "数千个目的地任你挑选"
+      },
+      "prices": {
+        "title": "价格优惠",
+        "body": "所有预订均享价格保障"
+      },
+      "support": {
+        "title": "全天候服务",
+        "body": "旅行顾问随时为你解答"
+      },
+      "safety": {
+        "title": "安心出行",
+        "body": "你的安全是我们的首要考虑"
+      }
+    },
+    "inspiration": {
+      "title": "寻找灵感",
+      "subtitle": "看看其他旅行者的故事",
+      "blogs": {
+        "title": "旅行游记",
+        "body": "阅读旅友们的旅行故事",
+        "cta": "浏览游记"
+      },
+      "tips": {
+        "title": "旅行攻略",
+        "body": "出发前的实用建议",
+        "cta": "查看攻略"
+      },
+      "deals": {
+        "title": "限时特惠",
+        "body": "限时优惠活动",
+        "cta": "查看优惠"
+      }
+    }
   }
 }

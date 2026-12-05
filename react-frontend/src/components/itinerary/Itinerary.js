@@ -519,7 +519,7 @@ const Itinerary = ({ auth }) => {
             <h3 style="margin: 0 0 5px 0;">${isAccommodationCandidate ? '🏨 ' : ''}${markerData.title}</h3>
             ${dayStopLabel}
             <p style="margin: 0;">${markerData.content}</p>
-            ${isAccommodationCandidate ? '<p style="margin:4px 0 0;font-size:12px;color:#666;">Click marker to choose this hotel</p>' : ''}
+            ${isAccommodationCandidate ? `<p style="margin:4px 0 0;font-size:12px;color:#666;">${t('itinerary.chooseHotelHint')}</p>` : ''}
           </div>
         `,
         // An accommodation-candidate marker also picks it on click, same as

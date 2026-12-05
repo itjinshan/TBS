@@ -1,16 +1,20 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useSelector, useDispatch, connect } from "react-redux";
 import PropTypes from "prop-types";
+import { useTranslation } from "react-i18next";
 import { getLLMChat, resetLLMResponse } from "../../actions/dsAction";
 import './LLMChatBot.css';
 
 const LLMChatBot = () => {
+  const { t } = useTranslation();
   const dispatch = useDispatch();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([
     {
       id: 1,
-      text: "Hello! I can help you generate travel itineraries. How can I assist you today?",
+      // Canned bot lines keep a translation key, not text, so they follow a
+      // language switch made after they were added.
+      textKey: "chatBot.greeting",
       sender: 'bot'
     }
   ]);
@@ -24,7 +28,7 @@ const LLMChatBot = () => {
     if (hasNewResponse) {
       const botMessage = {
         id: messages.length + 1,
-        text: llmResponse.data?.content ? llmResponse.data.content : "Sorry, I couldn't process your request. Please try again.",
+        ...(llmResponse.data?.content ? { text: llmResponse.data.content } : { textKey: "chatBot.failed" }),
         sender: 'bot'
       };
       setMessages(prev => [...prev, botMessage]);
@@ -90,15 +94,15 @@ const LLMChatBot = () => {
       {isOpen ? (
         <div className="chat-box">
           <div className="chat-header">
-            <h3>Travel Assistant</h3>
-            <button className="close-chat" onClick={toggleChat}>×</button>
+            <h3>{t("chatBot.title")}</h3>
+            <button className="close-chat" onClick={toggleChat} aria-label={t("common.close")}>×</button>
           </div>
           
           <div className="chat-messages">
             {messages.map((message) => (
               <div key={message.id} className={`message ${message.sender}`}>
                 <div className="message-content">
-                  {message.text}
+                  {message.textKey ? t(message.textKey) : message.text}
                 </div>
               </div>
             ))}
@@ -119,17 +123,17 @@ const LLMChatBot = () => {
               type="text"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
-              placeholder="Type your message..."
+              placeholder={t("chatBot.placeholder")}
               disabled={isLoading}
             />
             <button type="submit" disabled={isLoading}>
-              Send
+              {t("chatBot.send")}
             </button>
           </form>
         </div>
       ) : (
         <button className="chat-button" onClick={toggleChat}>
-          {'💬 Need help?'}
+          {`💬 ${t("chatBot.open")}`}
         </button>
       )}
     </div>

@@ -11,38 +11,32 @@ const Home = () => {
   const destinations = [
     {
       id: 1,
-      title: 'Bali, Indonesia',
-      subtitle: 'Tropical Paradise',
+      key: 'bali',
       image: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=800'
     },
     {
       id: 2,
-      title: 'Paris, France',
-      subtitle: 'City of Love',
+      key: 'paris',
       image: 'https://images.unsplash.com/photo-1431274172761-fca41d930114?auto=format&fit=crop&w=800'
     },
     {
       id: 3,
-      title: 'Tokyo, Japan',
-      subtitle: 'Vibrant Metropolis',
+      key: 'tokyo',
       image: 'https://images.unsplash.com/photo-1492571350019-22de08371fd3?auto=format&fit=crop&w=800'
     },
     {
       id: 4,
-      title: 'New York, USA',
-      subtitle: 'The Big Apple',
+      key: 'newYork',
       image: 'https://images.unsplash.com/photo-1485871981521-5b1fd3805eee?auto=format&fit=crop&w=800'
     },
     {
       id: 5,
-      title: 'Santorini, Greece',
-      subtitle: 'Whitewashed Beauty',
+      key: 'santorini',
       image: 'https://images.unsplash.com/photo-1519602035691-16ac091344ef?auto=format&fit=crop&w=800'
     },
     {
       id: 6,
-      title: 'Sydney, Australia',
-      subtitle: 'Harbor City',
+      key: 'sydney',
       image: 'https://images.unsplash.com/photo-1523428096881-5bd79d043006?auto=format&fit=crop&w=800'
     }
   ];
@@ -94,17 +88,17 @@ const Home = () => {
 
       {/* Featured Destinations */}
       <section className="featured-destinations">
-        <h2>Featured Destinations</h2>
-        <p>Explore our most popular travel spots</p>
+        <h2>{t('home.featured.title')}</h2>
+        <p>{t('home.featured.subtitle')}</p>
         
         <div className="horizontal-scroll">
           {destinations.map((destination) => (
             <div key={destination.id} className="destination-card">
               <div className="card-image" style={{ backgroundImage: `url(${destination.image})` }}>
                 <div className="card-overlay">
-                  <h3>{destination.title}</h3>
-                  <p>{destination.subtitle}</p>
-                  <button className="explore-btn">Explore</button>
+                  <h3>{t(`home.destinations.${destination.key}.title`)}</h3>
+                  <p>{t(`home.destinations.${destination.key}.subtitle`)}</p>
+                  <button className="explore-btn">{t('home.featured.explore')}</button>
                 </div>
               </div>
             </div>
@@ -114,50 +108,50 @@ const Home = () => {
 
       {/* Why Choose Us */}
       <section className="why-choose-us">
-        <h2>Why Choose Our Travel Services</h2>
+        <h2>{t('home.why.title')}</h2>
         <div className="features-grid">
           <div className="feature">
             <i className="fas fa-globe"></i>
-            <h3>Global Coverage</h3>
-            <p>Access to thousands of destinations worldwide</p>
+            <h3>{t('home.why.coverage.title')}</h3>
+            <p>{t('home.why.coverage.body')}</p>
           </div>
           <div className="feature">
             <i className="fas fa-dollar-sign"></i>
-            <h3>Best Prices</h3>
-            <p>Price match guarantee on all bookings</p>
+            <h3>{t('home.why.prices.title')}</h3>
+            <p>{t('home.why.prices.body')}</p>
           </div>
           <div className="feature">
             <i className="fas fa-headset"></i>
-            <h3>24/7 Support</h3>
-            <p>Our travel experts are always available</p>
+            <h3>{t('home.why.support.title')}</h3>
+            <p>{t('home.why.support.body')}</p>
           </div>
           <div className="feature">
             <i className="fas fa-shield-alt"></i>
-            <h3>Safe Travel</h3>
-            <p>Your safety is our top priority</p>
+            <h3>{t('home.why.safety.title')}</h3>
+            <p>{t('home.why.safety.body')}</p>
           </div>
         </div>
       </section>
 
       {/* Travel Inspiration */}
       <section className="travel-inspiration">
-        <h2>Get Inspired</h2>
-        <p>Discover travel stories from our community</p>
+        <h2>{t('home.inspiration.title')}</h2>
+        <p>{t('home.inspiration.subtitle')}</p>
         <div className="inspiration-grid">
           <div className="inspiration-card blog">
-            <h3>Travel Blogs</h3>
-            <p>Read stories from fellow travelers</p>
-            <button>Explore Blogs</button>
+            <h3>{t('home.inspiration.blogs.title')}</h3>
+            <p>{t('home.inspiration.blogs.body')}</p>
+            <button>{t('home.inspiration.blogs.cta')}</button>
           </div>
           <div className="inspiration-card tips">
-            <h3>Travel Tips</h3>
-            <p>Expert advice for your journey</p>
-            <button>Get Tips</button>
+            <h3>{t('home.inspiration.tips.title')}</h3>
+            <p>{t('home.inspiration.tips.body')}</p>
+            <button>{t('home.inspiration.tips.cta')}</button>
           </div>
           <div className="inspiration-card deals">
-            <h3>Hot Deals</h3>
-            <p>Limited-time offers</p>
-            <button>View Deals</button>
+            <h3>{t('home.inspiration.deals.title')}</h3>
+            <p>{t('home.inspiration.deals.body')}</p>
+            <button>{t('home.inspiration.deals.cta')}</button>
           </div>
         </div>
       </section>

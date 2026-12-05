@@ -83,7 +83,7 @@ const Navbar = () => {
       <div className="navbar-container">
         <Link to="/" style={{ textDecoration: 'none' }}>
           <div className="navbar-logo">
-            <img src={TBSLogo} alt="Eazigo Logo" />
+            <img src={TBSLogo} alt={t('common.logoAlt')} />
           </div>
         </Link>
         
@@ -94,12 +94,12 @@ const Navbar = () => {
               <div className="profile-info" onClick={toggleDropdown}>
                 <div className="profile-pic">
                   {user?.avatar ? (
-                    <img src={user.avatar} alt="Profile" />
+                    <img src={user.avatar} alt={t('nav.profilePhotoAlt')} />
                   ) : (
                     <FaUserCircle size={24} />
                   )}
                 </div>
-                <span className="username">{user?.FirstName || 'User'}</span>
+                <span className="username">{user?.FirstName || t('nav.userFallback')}</span>
               </div>
 
               {showDropdown && (

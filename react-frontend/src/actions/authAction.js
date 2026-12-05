@@ -1,3 +1,5 @@
+import i18n from "../i18n";
+import errorPayload from "../utils/errorPayload";
 import {
     AUTH_ERRORS,
     SET_CURRENT_USER,
@@ -41,7 +43,7 @@ export const registerUser = (userData) => dispatch => {
             });
             dispatch({
                 type: GET_ERRORS,
-                payload: err.response ? err.response.data : { message: "An error occurred" }
+                payload: errorPayload(err)
             });
         }
         );
@@ -74,7 +76,7 @@ export const verifyEmailToken = VerificationToken => dispatch => {
                 payload: {
                     verifyStatus: false,
                     verifyStatusCode: err.response && err.response.data ? err.response.data.code : "error",
-                    statusmsg: err.response && err.response.data ? err.response.data.statusmsg : "An error occurred."
+                    statusmsg: err.response && err.response.data ? err.response.data.statusmsg : i18n.t("errors.generic")
                 }
             });
         });
@@ -105,7 +107,7 @@ export const resendVerification = userEmail => dispatch => {
             });
             dispatch({
                 type: GET_ERRORS,
-                payload: err.response ? err.response.data : { message: "An error occurred" }
+                payload: errorPayload(err)
             });
         });
 };
@@ -142,7 +144,7 @@ export const loginUser = userData => dispatch => {
             });
             dispatch({
                 type: GET_ERRORS,
-                payload: err.response.data
+                payload: errorPayload(err)
             });
         });
 };
@@ -191,7 +193,7 @@ export const updateProfile = (profileData) => dispatch => {
         .catch(err => {
             dispatch({
                 type: GET_ERRORS,
-                payload: err.response ? err.response.data : { message: "An error occurred" }
+                payload: errorPayload(err)
             });
             throw err;
         });

@@ -89,12 +89,12 @@ class ForgotPasswordModal extends Component {
             <IconButton
               className="close-btn"
               onClick={this.handleClose}
-              aria-label="close"
+              aria-label={t('common.close')}
             >
               <CloseIcon />
             </IconButton>
 
-            <img src={TBSLogo} alt="Logo" className="modal-logo" />
+            <img src={TBSLogo} alt={t('common.logoAlt')} className="modal-logo" />
             <Typography className="modal-title">{t('auth.forgotPassword.title')}</Typography>
           </div>
 
