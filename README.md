@@ -167,6 +167,15 @@ If spot sourcing fails outright (DS-Service unreachable, or it returns zero spot
 - **Each day's `Route` (arrival/departure/accommodation waypoints) is computed but not yet drawn on the Itinerary *map*.** The arrival/departure points themselves are visible — they show as standalone cards bookending the spot list (above Day 1, below the last day) — but the map (`components/itinerary/Itinerary.js`) still only plots `Spots`, not the fuller `Route` described above. The route line and distinct arrival/departure/accommodation icons *on the map* are a follow-up piece, tracked in `CLAUDE.md`'s Pending Tasks (which also tracks a route-shape fix: accommodation currently still brackets every day including the first/last, where it should really only anchor the days in between).
 - **Spots can occasionally get filed under a neighboring city.** DS-Service resolves each spot's city from the LLM's own response, which is sometimes more geographically precise than the requested destination (e.g. Lisbon's Cristo Rei landmark is technically across the river in Almada) — this doesn't affect what the traveler sees, but can make DS-Service's duplicate-avoidance slightly less effective than it looks. See DS-Service's `CLAUDE.md` for detail.
 
+## Languages
+
+Every screen, server reply and email is in English or Simplified Chinese, never a mix.
+
+- **Which language:** the visitor's own pick from the EN / 中文 switcher, saved in their browser, wins. Without a pick, the visitor's network region decides (`GET /region`, the same lookup the maps use): mainland China gets Chinese, everyone else English. The first render waits up to 1.5s for that answer, so mainland visitors don't see an English flash.
+- **Frontend copy** lives in `react-frontend/src/i18n/locales/{en,zh}/translation.json`; **server text and emails** in `Node/Utils/i18n.js`, picked by the request's `Accept-Language` header, which the frontend keeps in sync with the UI language.
+- **Data shown to travelers** comes in both languages where possible: spots carry `NameZh`/`StreetAddressZh` from DS-Service, and a trip's destination carries `destinationNames: { en, zh }` from the intake's NLU call, so "哈尔滨" shows as "Harbin" in English.
+- Tests in both projects fail if the English and Chinese catalogs drift apart or the code asks for a key that doesn't exist.
+
 ## How Maps Work
 
 Which map a traveler sees depends on two things: where the trip goes, and where the traveler is browsing from.

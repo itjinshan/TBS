@@ -82,6 +82,7 @@ export const generateItinerary = () => (dispatch, getState) => {
 // Request body for POST /trip and PUT /trip/:id.
 const buildTripPayload = (tripBrief, itinerary) => ({
     destination: itinerary.destination,
+    destinationNames: itinerary.destinationNames || null,
     numOfTravelers: tripBrief.numOfTravelers,
     budget: tripBrief.budget,
     pace: tripBrief.pace,
@@ -388,6 +389,9 @@ export const loadTripById = (tripId) => (dispatch) => {
             const mapped = {
                 _id: trip._id,
                 destination: trip.Destination,
+                destinationNames: trip.DestinationNames && trip.DestinationNames.En && trip.DestinationNames.Zh
+                    ? { en: trip.DestinationNames.En, zh: trip.DestinationNames.Zh }
+                    : null,
                 days: trip.Days,
                 accommodation: trip.Accommodation || null,
                 arrivalPoint: trip.ArrivalPoint || null,

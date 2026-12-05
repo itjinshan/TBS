@@ -4,9 +4,10 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { getMyTrips, loadTripById } from '../../actions/tripAction';
 import { ENUM_OPTION_KEYS } from '../../i18n/enumOptionKeys';
+import destinationLabel from '../../i18n/destinationLabel';
 import './HistoryPage.css';
 
-const HistoryTable = ({ trips, loadingTripId, onTripClick, t }) => (
+const HistoryTable = ({ trips, loadingTripId, onTripClick, t, lang }) => (
   <div className="history-table-wrap">
     <table className="history-table">
       <thead>
@@ -28,10 +29,10 @@ const HistoryTable = ({ trips, loadingTripId, onTripClick, t }) => (
           >
             <td className="history-cell-cover">
               {trip.coverPhoto
-                ? <img className="history-cover-photo" src={trip.coverPhoto} alt={trip.destination} />
-                : <div className="history-cover-placeholder" aria-hidden="true">{trip.destination?.[0] || '?'}</div>}
+                ? <img className="history-cover-photo" src={trip.coverPhoto} alt={destinationLabel(trip, lang)} />
+                : <div className="history-cover-placeholder" aria-hidden="true">{destinationLabel(trip, lang)[0] || '?'}</div>}
             </td>
-            <td className="history-cell-destination">{trip.destination}</td>
+            <td className="history-cell-destination">{destinationLabel(trip, lang)}</td>
             <td>{t('profile.trips.duration', { count: trip.duration })}</td>
             <td>{trip.startDate ? new Date(trip.startDate).toLocaleDateString() : t('profile.trips.noDate')}</td>
             <td>{trip.numOfTravelers || '—'}</td>
@@ -48,7 +49,7 @@ const HistoryTable = ({ trips, loadingTripId, onTripClick, t }) => (
 // rather than one merged chronological list, so both pages agree on what
 // counts as "upcoming" vs. "past".
 const HistoryPage = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const { isAuthenticated } = useSelector((state) => state.auth);
@@ -92,14 +93,14 @@ const HistoryPage = () => {
         <>
           <h2 className="history-subheading">{t('profile.trips.upcoming')}</h2>
           {upcoming.length ? (
-            <HistoryTable trips={upcoming} loadingTripId={loadingTripId} onTripClick={handleTripClick} t={t} />
+            <HistoryTable trips={upcoming} loadingTripId={loadingTripId} onTripClick={handleTripClick} t={t} lang={i18n.resolvedLanguage} />
           ) : (
             <p className="profile-empty-list">{t('profile.trips.noUpcoming')}</p>
           )}
 
           <h2 className="history-subheading">{t('profile.trips.past')}</h2>
           {past.length ? (
-            <HistoryTable trips={past} loadingTripId={loadingTripId} onTripClick={handleTripClick} t={t} />
+            <HistoryTable trips={past} loadingTripId={loadingTripId} onTripClick={handleTripClick} t={t} lang={i18n.resolvedLanguage} />
           ) : (
             <p className="profile-empty-list">{t('profile.trips.noPast')}</p>
           )}
