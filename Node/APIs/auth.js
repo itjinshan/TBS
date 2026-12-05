@@ -124,6 +124,8 @@ router.post('/login', loginLimiter, (req, res) => {
         if (isMatch) {
           if (!user.IsVerified) {
             errors.Email = t(req.lang, "pleaseVerifyEmail");
+            // The login modal keys its "resend verification" button on this.
+            errors.code = "EMAIL_NOT_VERIFIED";
             return res.status(403).json(errors);
           }
 

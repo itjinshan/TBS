@@ -6,6 +6,7 @@ import { Tooltip } from '@mui/material';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import { sendIntakeMessage, updateTripBriefField, generateItinerary } from '../../actions/tripAction';
 import AccommodationMap from './AccommodationMap';
+import { ENUM_OPTION_KEYS } from '../../i18n/enumOptionKeys';
 import './TripIntakePanel.css';
 
 const REQUIRED_FIELDS = ['destination', 'duration', 'startDate', 'numOfTravelers', 'budget', 'pace', 'transportMode', 'arrivalPoint', 'departurePoint'];
@@ -38,6 +39,17 @@ const TripIntakePanel = () => {
     departurePoint: t('intake.fields.departurePoint')
   };
   const { tripBrief, messages, isGenerating, error } = useSelector((state) => state.trip);
+
+  // What a filled chip shows. budget/pace/transportMode are stored as fixed
+  // values (`mid-range`, `public_transit`, ...) and shown through the same
+  // labels as the edit dropdowns below, never as the raw value.
+  const displayValue = (field) => {
+    const value = tripBrief[field];
+    if (PLACE_POINT_FIELDS.includes(field)) return value?.Name || t('intake.notSetYet');
+    if (!value) return t('intake.notSetYet');
+    const optionKey = ENUM_OPTION_KEYS[field] && ENUM_OPTION_KEYS[field][value];
+    return optionKey ? t(optionKey) : value;
+  };
 
   const [isOpen, setIsOpen] = useState(false);
   const [inputValue, setInputValue] = useState('');
@@ -234,11 +246,7 @@ const TripIntakePanel = () => {
                     />
                   )
                 ) : (
-                  <span className="chip-value">
-                    {PLACE_POINT_FIELDS.includes(field)
-                      ? (tripBrief[field]?.Name || t('intake.notSetYet'))
-                      : (tripBrief[field] || t('intake.notSetYet'))}
-                  </span>
+                  <span className="chip-value">{displayValue(field)}</span>
                 )}
               </div>
             ))}

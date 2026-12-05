@@ -8,6 +8,7 @@ import PropTypes from "prop-types";
 import { connect } from "react-redux";
 import { createPassword, resetCreateStatus } from "../../actions/authAction";
 import withRouter from "../../utils/withRouter";
+import { withTranslation } from "react-i18next";
 import "./Auth.css";
 
 class CreatePassword extends Component {
@@ -96,7 +97,7 @@ class CreatePassword extends Component {
             >
               <Paper className={paperSize}>
                 <Grid className="AuthTitle">
-                    Password Create
+                    {this.props.t("auth.passwordPage.create.title")}
                 </Grid>
                 <br />
                 <Grid
@@ -112,7 +113,7 @@ class CreatePassword extends Component {
                   <Grid className="AuthTextFields">
                     <form onSubmit={this.onSubmit}>
                       <TextFieldGroup
-                        placeholder="New Password"
+                        placeholder={this.props.t("auth.passwordPage.newPassword")}
                         name="Password"
                         type="Password"
                         value={this.state.Password}
@@ -120,20 +121,20 @@ class CreatePassword extends Component {
                         error={errors.Password}
                       />
                       <TextFieldGroup
-                        placeholder="Confirm Password"
+                        placeholder={this.props.t("auth.passwordPage.confirmPassword")}
                         name="Password2"
                         type="Password"
                         value={this.state.Password2}
                         onChange={this.onChange}
                         error={errors.Password2}
                       />
-                      <button className="btn btn-info btn-block mt-4" type="submit">Create Password</button>
+                      <button className="btn btn-info btn-block mt-4" type="submit">{this.props.t("auth.passwordPage.create.submit")}</button>
                       {/* <input type="submit" className="btn btn-info btn-block mt-4" style={{fontWeight:600}} /> */}
                     </form>
                   </Grid>
                   <br />
                   <Link to="/register" className="linkToOhter">
-                    don't have an account?
+                    {this.props.t("auth.login.noAccount")}
                   </Link>
                 </Grid>
               </Paper>
@@ -156,4 +157,4 @@ const mapStateToProps = state => ({
 export default connect(
     mapStateToProps,
     { createPassword, resetCreateStatus }
-)(withRouter(CreatePassword));
+)(withRouter(withTranslation()(CreatePassword)));

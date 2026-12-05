@@ -1,3 +1,4 @@
+import errorPayload from "../utils/errorPayload";
 import { 
     SET_LLM_RESPONSE,
     LLM_ERRORS,
@@ -20,7 +21,7 @@ export const getLLMChat = (chatQuery) => dispatch => {
             });
             dispatch({
                 type: GET_ERRORS,
-                payload: err.response ? err.response.data : { message: "An error occurred" }
+                payload: errorPayload(err)
             });
         }
         );

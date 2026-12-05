@@ -90,7 +90,7 @@ class RegisterModal extends Component {
             <IconButton className="close-btn" onClick={this.handleClose}>
               <CloseIcon />
             </IconButton>
-            <img src={TBSLogo} alt="Logo" className="modal-logo" />
+            <img src={TBSLogo} alt={t('common.logoAlt')} className="modal-logo" />
             <Typography className="modal-title">{t('auth.register.checkEmailTitle')}</Typography>
           </div>
           <DialogContent className="modal-content">
@@ -128,7 +128,7 @@ class RegisterModal extends Component {
             <CloseIcon />
           </IconButton>
 
-          <img src={TBSLogo} alt="Logo" className="modal-logo" />
+          <img src={TBSLogo} alt={t('common.logoAlt')} className="modal-logo" />
           <Typography className="modal-title">{t('auth.register.title')}</Typography>
         </div>
 

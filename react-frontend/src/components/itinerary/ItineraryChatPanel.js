@@ -60,7 +60,7 @@ const ItineraryChatPanel = ({ open, onToggle }) => {
           <div className="itin-chat-messages" ref={messagesRef}>
             {refinementMessages.map((m) => (
               <div key={m.id} className={`itin-chat-message ${m.sender}`}>
-                <div className="itin-chat-message-content">{m.text}</div>
+                <div className="itin-chat-message-content">{m.textKey ? t(m.textKey) : m.text}</div>
               </div>
             ))}
           </div>

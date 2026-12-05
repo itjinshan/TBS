@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { getMyTrips, loadTripById } from '../../actions/tripAction';
+import { ENUM_OPTION_KEYS } from '../../i18n/enumOptionKeys';
 import './HistoryPage.css';
 
 const HistoryTable = ({ trips, loadingTripId, onTripClick, t }) => (
@@ -34,7 +35,7 @@ const HistoryTable = ({ trips, loadingTripId, onTripClick, t }) => (
             <td>{t('profile.trips.duration', { count: trip.duration })}</td>
             <td>{trip.startDate ? new Date(trip.startDate).toLocaleDateString() : t('profile.trips.noDate')}</td>
             <td>{trip.numOfTravelers || '—'}</td>
-            <td>{trip.budget || '—'}</td>
+            <td>{trip.budget ? t(ENUM_OPTION_KEYS.budget[trip.budget] || trip.budget) : '—'}</td>
           </tr>
         ))}
       </tbody>

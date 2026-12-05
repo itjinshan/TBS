@@ -1,3 +1,4 @@
+import errorPayload from "../utils/errorPayload";
 import {
     ADD_TRIP_MESSAGE,
     MERGE_TRIP_BRIEF,
@@ -43,7 +44,7 @@ export const sendIntakeMessage = (message) => (dispatch, getState) => {
         .catch(err => {
             dispatch({
                 type: TRIP_ERRORS,
-                payload: err.response ? err.response.data : { message: "An error occurred" }
+                payload: errorPayload(err)
             });
         });
 };
@@ -71,7 +72,7 @@ export const generateItinerary = () => (dispatch, getState) => {
         .catch(err => {
             dispatch({
                 type: TRIP_ERRORS,
-                payload: err.response ? err.response.data : { message: "An error occurred" }
+                payload: errorPayload(err)
             });
             dispatch({ type: SET_ITINERARY_LOADING, payload: false });
             throw err;
@@ -145,7 +146,7 @@ const runTripSave = () => (dispatch, getState) => {
         .catch(err => {
             dispatch({
                 type: TRIP_SAVE_ERROR,
-                payload: err.response ? err.response.data : { message: "An error occurred" }
+                payload: errorPayload(err)
             });
         })
         .then(() => {
@@ -232,7 +233,7 @@ export const restoreGuestTrip = () => (dispatch, getState) => {
 // opening turn (the "confirm" half of the confirm-then-modify flow) needing
 // no backend round-trip; only the traveler's yes/no answer hits the server.
 export const startRefinementConversation = () => (dispatch) => {
-    dispatch({ type: ADD_REFINEMENT_MESSAGE, payload: { text: 'Want to change anything about this plan? (yes/no)', sender: 'bot' } });
+    dispatch({ type: ADD_REFINEMENT_MESSAGE, payload: { textKey: 'itinerary.chat.opening', sender: 'bot' } });
     dispatch({ type: SET_REFINEMENT_STAGE, payload: 'confirm' });
 };
 
@@ -271,7 +272,7 @@ export const sendRefinementMessage = (message) => (dispatch, getState) => {
         .catch(err => {
             dispatch({
                 type: REFINEMENT_ERRORS,
-                payload: err.response ? err.response.data : { message: "An error occurred" }
+                payload: errorPayload(err)
             });
             dispatch({ type: SET_REFINEMENT_LOADING, payload: false });
         });
@@ -327,7 +328,7 @@ export const sendDirectSwap = (dayNumber, targetSpotName, replacement) => (dispa
         .catch(err => {
             dispatch({
                 type: REFINEMENT_ERRORS,
-                payload: err.response ? err.response.data : { message: "An error occurred" }
+                payload: errorPayload(err)
             });
             dispatch({ type: SET_REFINEMENT_LOADING, payload: false });
         });
@@ -359,7 +360,7 @@ export const sendDirectMove = (sourceDayNumber, spotName, destDayNumber, destInd
         .catch(err => {
             dispatch({
                 type: REFINEMENT_ERRORS,
-                payload: err.response ? err.response.data : { message: "An error occurred" }
+                payload: errorPayload(err)
             });
             dispatch({ type: SET_REFINEMENT_LOADING, payload: false });
         });
@@ -400,7 +401,7 @@ export const loadTripById = (tripId) => (dispatch) => {
         .catch(err => {
             dispatch({
                 type: TRIP_ERRORS,
-                payload: err.response ? err.response.data : { message: "An error occurred" }
+                payload: errorPayload(err)
             });
             dispatch({ type: SET_ITINERARY_LOADING, payload: false });
             throw err;
@@ -420,7 +421,7 @@ export const getMyTrips = () => (dispatch) => {
         .catch(err => {
             dispatch({
                 type: MY_TRIPS_ERRORS,
-                payload: err.response ? err.response.data : { message: "An error occurred" }
+                payload: errorPayload(err)
             });
         });
 };

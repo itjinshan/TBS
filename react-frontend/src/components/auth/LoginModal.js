@@ -85,7 +85,10 @@ class LoginModal extends Component {
     const { open, onClose, t } = this.props;
     const { errors, showForgotPassword, showRegisterOpen } = this.state;
     const { resendStatus, resendStatusMSG } = this.props.auth;
-    const needsVerification = errors.Email && errors.Email.toLowerCase().includes("verify your email");
+    // Keyed on the server's error code, not its text: the message is in the
+    // request's language (see Node/Utils/i18n.js), so matching English words
+    // missed it in Chinese mode.
+    const needsVerification = errors.code === "EMAIL_NOT_VERIFIED";
 
     return (
       <>
@@ -100,7 +103,7 @@ class LoginModal extends Component {
           <IconButton className="close-btn" onClick={onClose}>
             <CloseIcon />
           </IconButton>
-          <img src={TBSLogo} alt="Logo" className="modal-logo" />
+          <img src={TBSLogo} alt={t('common.logoAlt')} className="modal-logo" />
           <Typography variant="h5" className="modal-title">{t('auth.login.title')}</Typography>
         </div>
 

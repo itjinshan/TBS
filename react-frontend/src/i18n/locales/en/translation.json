@@ -4,7 +4,9 @@
     "myProfile": "My Profile",
     "tripHistory": "Trip History",
     "settings": "Settings",
-    "logout": "Logout"
+    "logout": "Logout",
+    "profilePhotoAlt": "Profile photo",
+    "userFallback": "Traveler"
   },
   "hero": {
     "title": "Discover Your Next Adventure",
@@ -105,6 +107,18 @@
         "success": "Your email has been verified. You can now log in.",
         "error": "Error verifying email. Please try again."
       }
+    },
+    "passwordPage": {
+      "newPassword": "New password",
+      "confirmPassword": "Confirm password",
+      "reset": {
+        "title": "Reset your password",
+        "submit": "Reset password"
+      },
+      "create": {
+        "title": "Create a password",
+        "submit": "Create password"
+      }
     }
   },
   "itinerary": {
@@ -141,8 +155,10 @@
       "toggle": "Toggle chat",
       "answerPlaceholder": "Type your answer…",
       "send": "Send",
-      "errorFallback": "Something went wrong. Please try again."
-    }
+      "errorFallback": "Something went wrong. Please try again.",
+      "opening": "Want to change anything about this plan? (yes/no)"
+    },
+    "chooseHotelHint": "Click the marker to choose this hotel"
   },
   "profile": {
     "notLoggedIn": {
@@ -198,6 +214,91 @@
     "privacyPolicy": "Privacy Policy",
     "termsOfService": "Terms of Service",
     "cookiePolicy": "Cookie Policy",
-    "copyright": "© {{year}} Eazigo. All rights reserved."
+    "copyright": "© {{year}} Eazigo. All rights reserved.",
+    "xiaohongshu": "Xiaohongshu"
+  },
+  "common": {
+    "close": "Close",
+    "logoAlt": "Eazigo logo"
+  },
+  "errors": {
+    "generic": "Something went wrong. Please try again."
+  },
+  "chatBot": {
+    "title": "Travel Assistant",
+    "open": "Need help?",
+    "placeholder": "Type your message…",
+    "send": "Send",
+    "greeting": "Hello! I can help you plan travel itineraries. How can I help you today?",
+    "failed": "Sorry, I couldn't process your request. Please try again."
+  },
+  "home": {
+    "featured": {
+      "title": "Featured Destinations",
+      "subtitle": "A few places to start dreaming about",
+      "explore": "Explore"
+    },
+    "destinations": {
+      "bali": {
+        "title": "Bali, Indonesia",
+        "subtitle": "Tropical Paradise"
+      },
+      "paris": {
+        "title": "Paris, France",
+        "subtitle": "City of Love"
+      },
+      "tokyo": {
+        "title": "Tokyo, Japan",
+        "subtitle": "Vibrant Metropolis"
+      },
+      "newYork": {
+        "title": "New York, USA",
+        "subtitle": "The Big Apple"
+      },
+      "santorini": {
+        "title": "Santorini, Greece",
+        "subtitle": "Whitewashed Beauty"
+      },
+      "sydney": {
+        "title": "Sydney, Australia",
+        "subtitle": "Harbor City"
+      }
+    },
+    "why": {
+      "title": "Why plan with Eazigo",
+      "chat": {
+        "title": "Plan by chatting",
+        "body": "Tell us where, when and how you like to travel, in Chinese or English. Your trip brief fills in as you talk."
+      },
+      "byArea": {
+        "title": "Days that make sense on a map",
+        "body": "Spots are grouped by area, so each day stays in one part of town instead of zigzagging across it."
+      },
+      "adjust": {
+        "title": "Easy to adjust",
+        "body": "Drag spots between days, or ask the chat to swap one out. Routes update as you go."
+      },
+      "maps": {
+        "title": "Maps for China and beyond",
+        "body": "Trips in China are shown on Amap, and trips elsewhere on Google Maps where it is available."
+      }
+    },
+    "howItWorks": {
+      "title": "How it works",
+      "subtitle": "From an idea to a day-by-day plan",
+      "step": "Step {{number}}",
+      "tell": {
+        "title": "Tell us about your trip",
+        "body": "Destination, dates, budget and pace, in your own words."
+      },
+      "plan": {
+        "title": "Get a day-by-day plan",
+        "body": "Real attractions arranged into days, with photos and a route on the map."
+      },
+      "adjust": {
+        "title": "Make it yours",
+        "body": "Swap, reorder and save. Your trip is kept even before you sign up."
+      }
+    }
   }
 }
