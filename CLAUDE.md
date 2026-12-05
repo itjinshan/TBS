@@ -67,6 +67,37 @@ A throwaway QA account exists in the dev MongoDB for testing authenticated UI fl
 
 **Before picking up a new task from this list:** (1) check that `main` is up to date (`git checkout main && git pull`), (2) check out a new branch for the task. Don't build on top of a stale `main` or an unrelated branch left over from a previous task.
 
+### Waiting on the user's manual testing
+
+Things built and covered by mocked tests that still need a real-world check by the user (real LLM/Amap/email calls, a real browser in or outside mainland China). Tick them off here as they're confirmed; anything that fails becomes a Bugs item. **The one-time translation backfill of stored data runs only after everything in the language section below is confirmed** (see the language-parity item under Bugs).
+
+Setup notes: the local backend sees every request as coming from 127.0.0.1, which counts as mainland China, so set `REGION_OVERRIDE=intl` in `Node/.env` (restart the backend) to test the overseas path locally, and remove it afterwards. Use a private window, or clear the site's storage, to test as a first-time visitor.
+
+- **Password reset (PR #61)**
+  - [ ] "Forgot password?" with your own email: the email arrives (in the language you're using), with the logo
+  - [ ] the link opens the reset page; set a new password; you land on the homepage and can log in with it
+  - [ ] opening the same link again says it expired or was already used
+  - [ ] an unregistered email gets the same "If an account exists..." message, and no email
+  - [ ] a 6th request within 15 minutes shows the "too many requests" message
+- **Registration emails (PR #59)**
+  - [ ] register a new account in Chinese mode: the verification email is in Chinese, with the logo, and its link verifies the account
+  - [ ] after verifying, the welcome email arrives in the same language
+- **Language (PRs #58, #59, #60)**
+  - [ ] first visit from mainland China (VPN off, private window): the site opens in Chinese
+  - [ ] first visit from outside China (VPN on, deployed site or `REGION_OVERRIDE=intl`): the site opens in English
+  - [ ] picking EN or 中文 in the switcher sticks after a reload and wins over the region
+  - [ ] walk the whole app in each language (homepage, trip intake, Trip Brief values, Itinerary, chat, profile, history, login/register/reset): nothing in the other language except data still waiting on the backfill or the Amap names item
+  - [ ] review the new homepage copy ("Why plan with Eazigo", "How it works") in both languages
+  - [ ] plan a new trip by typing the destination in Chinese ("去哈尔滨"), then switch to EN: the heading reads "Harbin" (needs a real NLU call); the saved trip shows the right name in profile and history too
+  - [ ] the floating chatbot answers in the UI language (real LLM call)
+- **Trip editing (PRs #56, #57)**
+  - [ ] on a Harbin trip in Chinese, "把龙塔换成别的" and "第一天的第一个换一个" each swap the right spot (real NLU call)
+  - [ ] intake: answer the departure question with "延吉机场" on a Harbin trip; the reply repeats back 延吉朝阳川国际机场, not Harbin's airport (real Amap call)
+  - [ ] answering just "延吉" (a city, no airport): note whether the question gets asked again (the unconfirmed P2 below)
+- **Maps (overseas)**
+  - [ ] with the VPN on and `REGION_OVERRIDE=intl`, an overseas trip (e.g. Lisbon) shows Google Maps with markers and dashed routes
+  - [ ] with the VPN off (mainland), the same trip shows the "map coming soon" panel
+
 ### Bugs
 
 Actual defects — existing behavior is wrong, not just missing. Prioritized ahead of the feature backlog below.
@@ -96,13 +127,6 @@ Actual defects — existing behavior is wrong, not just missing. Prioritized ahe
       - **Amap place names are Chinese-only** (Amap's search API has no language option), so arrival/departure points and Amap hotel candidates show Chinese in English mode, and DS-Service's suggested hotels have English names only. Proposed: have the NLU extraction that already parses each arrival/departure answer also return `arrivalPointEn`/`Zh` (as with the destination, no extra call), show that in English mode, and fill hotel names the same way when the hotel flow gets its search-and-pick-card redesign.
       - Using `destinationNames.en` as the canonical city name for DS-Service's spot lookup would also fix the DB-first miss on Chinese destination strings (Backlog), saving LLM top-up calls; not done yet.
   - Supersedes the "Translate the homepage sections below the hero" backlog item below.
-- **[P1] Forgot-password is broken end to end.** Found 2026-12-05 during the backend language-parity pass, not yet reproduced live. In `APIs/auth.js`'s `PUT /forgot-password`:
-  - it signs the reset token with `process.env.resetSecret`, but the env var is `RESETSECRET`, so `jwt.sign` throws and the request never answers
-  - `user.updateOne(..., callback)` uses a callback, which Mongoose 8 no longer accepts
-  - the `forgotPasswordEmail(...)` call is commented out, so no email is sent even when the rest works
-  - `PUT /reset-password` verifies with `RESETSECRET`, so fixing the sign side to match should be enough there
-
-  Fix all three, pass `req.lang` to `forgotPasswordEmail`, and add a route test with the mail transport stubbed.
 - **[P1, budget] The global "Need help?" chatbot: cap guests, keep history, stay on topic.** `POST /dsservice` (the floating `LLMChatBot.js` widget) is unauthenticated and uncapped today: every message is a real OpenRouter call through DS-Service's `/deepseek/plantrip`. Requirements from the user (2026-12-05):
   - **Guest cap:** a logged-out visitor gets about 3 to 5 messages per day, enforced on the server (per IP, plus a client-side counter for the UI), then must log in to continue. The cut-off reply asks them to log in, in the active language.
   - **History survives login:** the guest's conversation so far carries over into their account once they log in (same pattern as `claimGuestTrip` for trips), and stays available on later visits.
