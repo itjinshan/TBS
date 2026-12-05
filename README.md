@@ -7,7 +7,7 @@ TBS is a MERN-stack travel-planning application. Users chat through a trip-intak
 ## What it does
 
 - **User accounts** — registration (gated on email verification), login, password reset, and JWT-based session auth with silent access-token refresh. Login is protected against brute-forcing by both IP-based rate limiting and a per-account lockout after repeated failed attempts. See ["How Auth Works"](#how-auth-works) below.
-- **Trip intake** — a conversational flow that extracts trip details (destination, duration, travelers, budget) from user input using real LLM-based language understanding (via DS-Service).
+- **Trip intake** — a real conversation, not a questionnaire: the assistant reacts to what the traveler says, picks up several trip details from one message, takes corrections, answers travel questions in passing, and only asks for what's still missing (one LLM call per turn, via DS-Service).
 - **Itinerary generation** — sources real points of interest for the destination (via DS-Service) and arranges them into a geographically-clustered day-by-day itinerary. See ["How Itinerary Generation Works"](#how-itinerary-generation-works) below.
 - **Trip storage** — there's no save button. Every itinerary edit is saved automatically: for logged-in users it's written to their account about a second after the last change, so a burst of edits becomes one save. A logged-out visitor's trip is kept in the browser's localStorage, so it survives a reload, and it's moved into their account the first time they log in.
 
@@ -112,7 +112,7 @@ Node/
   Services/
     spotSourcing.js       Real spot sourcing via DS-Service
     itineraryPlanner.js   Geographic day-clustering
-    nluExtraction.js      Real LLM-based intake field extraction
+    nluExtraction.js      DS-Service chat calls (intake conversation, refine-chat extraction)
     ruleBasedExtraction.js  Regex/keyword fallback for the above
     fallbackItinerary.js   Synthetic itinerary, used only if the real path fails
   Validation/             Request validation helpers
@@ -147,13 +147,23 @@ Accounts that existed before this feature shipped default to `IsVerified: true` 
 
 Trip generation is a two-part pipeline: the conversational intake flow that collects the trip's parameters, and the itinerary-generation step that turns those parameters into a real day-by-day plan.
 
-### 1. Trip intake — real NLU extraction
+### 1. Trip intake — a conversation
 
-The chat-based intake flow (`Node/APIs/trip.js`'s `/trip/intake` route) walks the user through a fixed sequence of stages (destination → accommodation → budget/preferences → duration/travelers → ready to generate). At each stage, the user's free-text reply needs specific fields pulled out of it — e.g. "5 days, just the two of us" → `{ duration: 5, numOfTravelers: 2 }`.
+The intake chat (`Node/APIs/trip.js`'s `/trip/intake`) used to walk a fixed questionnaire: one question per field, in a set order, with canned replies. It now holds a real conversation:
 
-This extraction is done for real: `Node/Services/nluExtraction.js` sends the message to DS-Service's `POST /nlu/extract` endpoint, which asks an LLM to pull out only the requested fields (destination, duration, traveler count, budget tier, or a yes/no answer) as structured JSON — not regex or keyword matching. A `context` hint is included for yes/no questions (e.g. "whether the traveler already has a place to stay") since a bare "yes"/"no" has no other way of being disambiguated.
+```
+Traveler:  我们两个人想去哈尔滨玩三天，一月中旬，预算中等
+Assistant: 一月的哈尔滨正是冰雪季，冰雪大世界一定要去！两个人三天、中等预算都记下了。
+           大概哪天出发？平时喜欢慢慢逛还是多去几个地方？
+```
 
-If DS-Service is unreachable or the call otherwise fails, `nluExtraction.js` falls back internally to `Node/Services/ruleBasedExtraction.js` — the original regex/keyword matchers — so the conversation degrades gracefully instead of erroring out. This fallback is intentionally narrower than the LLM path (a small hardcoded destination list, simple pattern matching for duration/budget/traveler count), so real extraction is noticeably smarter, especially for destinations or phrasing the regex list was never written to expect.
+**One LLM call per turn, the same number as before.** The route sends DS-Service's `POST /nlu/converse` the last 10 chat messages, the trip details known so far, which are still missing and the UI language. The LLM answers with a reply and the details it picked up (`briefUpdates`), so one message can fill several fields, and a correction ("actually four days") replaces the old value. The rules for the conversation live in DS-Service's prompt: short replies, at most two questions, ask about lodging once, answer travel questions briefly, redirect off-topic messages, and say honestly that multi-city trips aren't supported yet.
+
+**The LLM never writes to the trip directly.** DS-Service keeps only known fields with valid values; TBS then applies the product's own limits (up to 14 days and 20 travelers, no start date in the past) and says in the reply when it drops something. Places still go through Amap: arrival/departure points are resolved and repeated back ("出发地：延吉朝阳川国际机场"), and a hotel name becomes a list of candidates on a map, picked in the next message.
+
+**Generate turns on once the four required details are known** (destination, days, start date, travelers). Budget, pace and transport are asked about naturally; if the traveler says "just plan it", or presses Generate without them, they default to mid-range, standard pace and public transit, shown on the Trip Brief chips.
+
+**If the LLM call fails**, the chat doesn't dead-end: the route falls back to `Node/Services/ruleBasedExtraction.js` (regex matchers) and asks a canned question for the next missing detail.
 
 ### 2. Itinerary generation — real spot sourcing + geographic clustering
 
@@ -186,7 +196,7 @@ Every screen, server reply and email is in English or Simplified Chinese, never 
 
 - **Which language:** the visitor's own pick from the EN / 中文 switcher, saved in their browser, wins. Without a pick, the visitor's network region decides (`GET /region`, the same lookup the maps use): mainland China gets Chinese, everyone else English. The first render waits up to 1.5s for that answer, so mainland visitors don't see an English flash.
 - **Frontend copy** lives in `react-frontend/src/i18n/locales/{en,zh}/translation.json`; **server text and emails** in `Node/Utils/i18n.js`, picked by the request's `Accept-Language` header, which the frontend keeps in sync with the UI language.
-- **Data shown to travelers** comes in both languages where possible: spots carry `NameZh`/`StreetAddressZh` from DS-Service, and a trip's destination carries `destinationNames: { en, zh }` from the intake's NLU call, so "哈尔滨" shows as "Harbin" in English.
+- **Data shown to travelers** comes in both languages where possible: spots carry `NameZh`/`StreetAddressZh` from DS-Service, and a trip's destination carries `destinationNames: { en, zh }` from the intake conversation's LLM call, so "哈尔滨" shows as "Harbin" in English.
 - Tests in both projects fail if the English and Chinese catalogs drift apart or the code asks for a key that doesn't exist.
 
 ## Travel Assistant chatbot

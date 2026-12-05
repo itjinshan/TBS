@@ -29,61 +29,6 @@ function isPresent(value) {
 //
 // Unlike the old synchronous regex functions, these return Promises.
 
-// Resolves to `{ destination, destinationNames }` (or undefined when no
-// destination was found). `destination` is the name as the traveler wrote
-// it; `destinationNames` is `{ en, zh }`, the standard name in each UI
-// language from the same LLM call, so the destination can be shown in
-// whichever language is active (see CLAUDE.md, language parity). It's null
-// when the LLM didn't give both, and always on the regex fallback; callers
-// then show `destination` as typed.
-function extractDestination(message) {
-    return callExtract(message, ['destination', 'destinationEn', 'destinationZh']).then(function (extracted) {
-        if (!isPresent(extracted.destination)) return undefined;
-        var hasNames = typeof extracted.destinationEn === 'string' && extracted.destinationEn.trim()
-            && typeof extracted.destinationZh === 'string' && extracted.destinationZh.trim();
-        return {
-            destination: extracted.destination,
-            destinationNames: hasNames ? { en: extracted.destinationEn.trim(), zh: extracted.destinationZh.trim() } : null
-        };
-    }).catch(function (err) {
-        console.error('NLU destination extraction failed, falling back to regex:', err.message);
-        var destination = ruleBasedExtraction.extractDestination(message);
-        return destination ? { destination: destination, destinationNames: null } : undefined;
-    });
-}
-
-// `context` disambiguates which field a free-text answer is meant to fill —
-// same mechanism as extractYesNo below. Without it, an ambiguous answer
-// (e.g. a bare place name mid-OTHER_PREFS) gets extracted blind across all
-// seven fields and can land in the wrong one (see CLAUDE.md Bugs: a
-// departurePoint answer getting misfiled as a fresh arrivalPoint). Optional
-// and defaults to undefined so callers with no single pending field (e.g.
-// the initial freeform trip description) keep today's blind-extraction
-// behavior.
-function extractOtherPrefs(message, context) {
-    return callExtract(message, ['duration', 'startDate', 'numOfTravelers', 'budget', 'pace', 'transportMode', 'arrivalPoint', 'arrivalPointEn', 'departurePoint', 'departurePointEn'], context).then(function (extracted) {
-        var result = {};
-        if (isPresent(extracted.duration)) result.duration = extracted.duration;
-        if (isPresent(extracted.startDate)) result.startDate = extracted.startDate;
-        if (isPresent(extracted.numOfTravelers)) result.numOfTravelers = extracted.numOfTravelers;
-        if (isPresent(extracted.budget)) result.budget = extracted.budget;
-        if (isPresent(extracted.pace)) result.pace = extracted.pace;
-        if (isPresent(extracted.transportMode)) result.transportMode = extracted.transportMode;
-        if (isPresent(extracted.arrivalPoint)) result.arrivalPoint = extracted.arrivalPoint;
-        if (isPresent(extracted.departurePoint)) result.departurePoint = extracted.departurePoint;
-        // English names for those places, from the same call: Amap resolves
-        // the place itself but only knows its Chinese name (see
-        // Services/placeNames.js). Consumed by trip.js's
-        // resolvePlacePointFields, never stored on the trip brief.
-        if (isPresent(extracted.arrivalPointEn)) result.arrivalPointEn = extracted.arrivalPointEn;
-        if (isPresent(extracted.departurePointEn)) result.departurePointEn = extracted.departurePointEn;
-        return result;
-    }).catch(function (err) {
-        console.error('NLU preference extraction failed, falling back to regex:', err.message);
-        return ruleBasedExtraction.extractOtherPrefs(message);
-    });
-}
-
 // `context` disambiguates what's being confirmed — unlike the old regex,
 // the LLM has no other way to know what a bare "yes"/"no" is answering.
 function extractYesNo(message, context) {
@@ -114,4 +59,21 @@ function extractSpotSwap(message, context) {
     });
 }
 
-module.exports = { extractDestination, extractOtherPrefs, extractYesNo, extractSpotSwap };
+// One trip-intake chat turn via DS-Service's POST /nlu/converse: the
+// assistant's reply plus the trip details the traveler gave, from one LLM
+// call (see DS-Service's API Contract). `request` is the body without the
+// token or data source. Unlike the functions above this one rejects on any
+// failure: APIs/trip.js's /intake owns the fallback (a canned question for
+// the next missing detail, rule-based extraction, no further LLM call).
+function converse(request) {
+    var accessToken = generateAccessToken('', 'deepseek');
+    return axios.post(process.env.DS_SERVICE_BASEURL + '/nlu/converse', Object.assign({
+        token: accessToken,
+        ds: 'deepseek'
+    }, request)).then(function (res) {
+        if (!res.data || typeof res.data.reply !== 'string') throw new Error('DS-Service converse returned no reply');
+        return res.data;
+    });
+}
+
+module.exports = { extractYesNo, extractSpotSwap, converse };
