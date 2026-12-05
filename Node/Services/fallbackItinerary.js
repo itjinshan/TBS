@@ -88,15 +88,17 @@ function jitter(value, spread) {
     return value + (Math.random() - 0.5) * spread;
 }
 
-function generateFlatSpots(destination, count, anchor) {
+function generateFlatSpots(destination, destinationNames, count, anchor) {
+    const nameEn = (destinationNames && destinationNames.en) || destination;
+    const nameZh = (destinationNames && destinationNames.zh) || destination;
     const baseLat = anchor.Latitude;
     const baseLng = anchor.Longitude;
 
     return Array.from({ length: count }, (_, i) => {
         const template = SPOT_TEMPLATES[i % SPOT_TEMPLATES.length];
         return {
-            Name: `${template.name} (${destination})`,
-            NameZh: `${template.nameZh}（${destination}）`,
+            Name: `${template.name} (${nameEn})`,
+            NameZh: `${template.nameZh}（${nameZh}）`,
             StreetAddress: "Address not yet available",
             StreetAddressZh: "地址暂未提供",
             City: destination,
@@ -144,7 +146,8 @@ function generateFallbackItinerary(tripBrief, lang) {
     const duration = Math.max(1, Math.min(14, Number(tripBrief.duration) || 3));
 
     const anchor = resolveAnchorLocation(tripBrief, destination);
-    const flatSpots = generateFlatSpots(destination, duration * SPOTS_PER_DAY, anchor);
+    const destinationNames = tripBrief.destinationNames || null;
+    const flatSpots = generateFlatSpots(destination, destinationNames, duration * SPOTS_PER_DAY, anchor);
 
     const startDate = tripBrief.startDate ? new Date(tripBrief.startDate) : null;
     const days = Array.from({ length: duration }, (_, i) => {
@@ -156,7 +159,7 @@ function generateFallbackItinerary(tripBrief, lang) {
         };
     });
 
-    return { destination, days, accommodation: tripBrief.accommodation || null, budget: tripBrief.budget || null, transportMode: tripBrief.transportMode || null };
+    return { destination, destinationNames, days, accommodation: tripBrief.accommodation || null, budget: tripBrief.budget || null, transportMode: tripBrief.transportMode || null };
 }
 
 module.exports = { generateFallbackItinerary };

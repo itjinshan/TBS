@@ -101,6 +101,14 @@ const TripSchema = new Schema({
         type: String,
         required: true
     },
+    // The destination's standard name in each UI language (from intake's
+    // NLU extraction), so it can be shown in whichever language is active.
+    // Absent on trips saved before it existed; the UI falls back to
+    // Destination as typed.
+    DestinationNames: {
+        type: new Schema({ En: String, Zh: String }, { _id: false }),
+        default: null
+    },
     Duration: {
         type: Number,
         required: true

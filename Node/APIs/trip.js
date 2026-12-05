@@ -259,8 +259,17 @@ function pickFromList(list, message) {
     return list.find(function (item) { return lowerText.includes(item.Name.toLowerCase()); });
 }
 
+// The destination's name in the reply language: `destinationNames[lang]`
+// when intake got both names (see nluExtraction.extractDestination),
+// otherwise the name as the traveler typed it.
+function destinationLabel(brief, lang) {
+    var names = brief && brief.destinationNames;
+    var localized = names && names[lang === 'zh' ? 'zh' : 'en'];
+    return localized || (brief && brief.destination);
+}
+
 function fallbackSuggestions(tripBrief, lang) {
-    var destination = tripBrief.destination || t(lang, 'fallbackDestination');
+    var destination = destinationLabel(tripBrief, lang) || t(lang, 'fallbackDestination');
     return [
         { Name: t(lang, 'suggestedStay', 1, destination), Address: t(lang, 'addressPending'), Latitude: null, Longitude: null },
         { Name: t(lang, 'suggestedStay', 2, destination), Address: t(lang, 'addressPending'), Latitude: null, Longitude: null }
@@ -390,11 +399,11 @@ router.post('/intake', function (req, res) {
     switch (stage) {
         case STAGES.DESTINATION: {
             nluExtraction.extractDestination(message)
-                .then(function (destination) {
-                    if (destination) {
+                .then(function (found) {
+                    if (found) {
                         respond(
-                            { destination: destination },
-                            t(req.lang, 'destinationConfirmed', destination),
+                            { destination: found.destination, destinationNames: found.destinationNames },
+                            t(req.lang, 'destinationConfirmed', destinationLabel(found, req.lang)),
                             STAGES.ACCOMMODATION_CHOICE
                         );
                     } else {
@@ -569,6 +578,7 @@ router.post('/generate', function (req, res) {
                 .then(function (days) {
                     res.json({
                         destination: tripBrief.destination,
+                        destinationNames: tripBrief.destinationNames || null,
                         days: days,
                         accommodation: tripBrief.accommodation || null,
                         arrivalPoint: tripBrief.arrivalPoint || null,
@@ -818,6 +828,17 @@ router.post('/route', function (req, res) {
         .catch(function () { res.json({ path: null }); });
 });
 
+// destinationNames is `{ en, zh }` on the wire and `{ En, Zh }` in Mongo,
+// like every other DB field (PascalCase). Missing or partial names store as
+// null so the UI falls back to Destination as typed.
+function toDestinationNamesDoc(names) {
+    return names && names.en && names.zh ? { En: names.en, Zh: names.zh } : null;
+}
+
+function fromDestinationNamesDoc(doc) {
+    return doc && doc.En && doc.Zh ? { en: doc.En, zh: doc.Zh } : null;
+}
+
 // Creates a trip on first save, then is also the auto-save target for every
 // later edit made on the Itinerary page (see tripAction.js's
 // autoSaveTrip()) — the frontend POSTs here once (no `_id` yet) and PUTs to
@@ -830,6 +851,7 @@ router.post('/', passport.authenticate('jwt', { session: false }), function (req
         var trip = new Trip({
             Owner: req.user.id,
             Destination: body.destination,
+            DestinationNames: toDestinationNamesDoc(body.destinationNames),
             Duration: body.days ? body.days.length : 0,
             NumOfTravelers: body.numOfTravelers,
             Budget: body.budget,
@@ -866,6 +888,7 @@ router.put('/:id', passport.authenticate('jwt', { session: false }), function (r
         { _id: req.params.id, Owner: req.user.id },
         {
             Destination: body.destination,
+            DestinationNames: toDestinationNamesDoc(body.destinationNames),
             Duration: body.days ? body.days.length : 0,
             NumOfTravelers: body.numOfTravelers,
             Budget: body.budget,
@@ -900,7 +923,7 @@ router.put('/:id', passport.authenticate('jwt', { session: false }), function (r
 // when a traveler clicks into one.
 router.get('/mine', passport.authenticate('jwt', { session: false }), function (req, res) {
     User.findById(req.user.id)
-        .populate('TripHistory.TripID', 'Destination NumOfTravelers Budget StartDate CreatedAt Duration CoverPhoto')
+        .populate('TripHistory.TripID', 'Destination DestinationNames NumOfTravelers Budget StartDate CreatedAt Duration CoverPhoto')
         .then(function (user) {
             var now = new Date();
             var past = [];
@@ -911,6 +934,7 @@ router.get('/mine', passport.authenticate('jwt', { session: false }), function (
                 var summary = {
                     id: trip._id,
                     destination: trip.Destination,
+                    destinationNames: fromDestinationNamesDoc(trip.DestinationNames),
                     numOfTravelers: trip.NumOfTravelers,
                     budget: trip.Budget,
                     startDate: trip.StartDate,
